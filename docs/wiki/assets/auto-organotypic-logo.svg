@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img"><title>Auto-Organotypic</title>
+<style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#161616"] { fill: #f4f4f4; }
+    [stroke="#161616"] { stroke: #f4f4f4; }
+  }
+</style>
+<path d="M115 163C112 181 99 189 80 183C57 176 30 159 26 133C22 108 42 83 67 75C87 69 103 82 106 104C109 124 119 143 115 163Z M141 163C144 181 157 189 176 183C199 176 226 159 230 133C234 108 214 83 189 75C169 69 153 82 150 104C147 124 137 143 141 163Z" fill="#161616" transform="translate(17.92 17.92) scale(0.86)"/><path d="M25 74V59Q25 53 31 53H48" fill="none" stroke="#161616" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 74V59Q25 53 31 53H48" fill="none" stroke="#161616" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" transform="rotate(180 128 128)"/><path d="M231 74V59Q231 53 225 53H208" fill="none" stroke="#161616" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M231 74V59Q231 53 225 53H208" fill="none" stroke="#161616" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" transform="rotate(180 128 128)"/></svg>
