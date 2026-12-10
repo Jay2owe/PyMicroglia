@@ -160,7 +160,9 @@ def state_matrix(
     ])
     spread = np.nanstd(detrended, axis=0)
     magnitude = np.maximum(np.abs(values).max(axis=0), 1.0)
-    informative = spread > _NEGLIGIBLE_SPREAD * magnitude
+    # A constant measured feature carries no state information, even when
+    # the upstream detrending solver leaves a small numerical residual.
+    informative = (np.ptp(values, axis=0) > 0) & (spread > _NEGLIGIBLE_SPREAD * magnitude)
     states = np.where(
         informative,
         (detrended - np.nanmean(detrended, axis=0))

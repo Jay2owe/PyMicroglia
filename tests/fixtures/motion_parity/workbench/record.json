@@ -1,5 +1,5 @@
 {
-  "circadian_workbench": "0.15.0",
+  "circadian_workbench": "0.20.0",
   "settings": {
     "detrend": "robust_linear",
     "reference_metric": "corrected_mean",
