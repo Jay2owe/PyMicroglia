@@ -1,6 +1,6 @@
 # auto_microglia
 
-<img src="../../assets/auto-organotypic-logo.svg" width="64" height="64" alt="Auto-Organotypic logo">
+![Auto-Organotypic logo](../assets/auto-organotypic-logo.svg){ width="64" height="64" }
 
 Auto-Organotypic's chain, pointed at microglia instead of at an SCN. One command
 from the instrument to identified cells.
