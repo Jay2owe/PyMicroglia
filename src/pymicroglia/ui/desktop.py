@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from inspect import signature
 from pathlib import Path
 import socket
 import subprocess
@@ -198,7 +199,10 @@ def launch(*, browser: bool = False, project: str | None = None,
                                        background_color="#0b1725")
         from auto_organotypic.desktop_drop import attach
         attach(window, "pyMicrogliaDrop")  # real paths for dragged stacks and folders
-        webview.start()
+        start_options = {}
+        if "icon" in signature(webview.start).parameters:
+            start_options["icon"] = str(Path(__file__).with_name("static") / "pymicroglia-logo.ico")
+        webview.start(**start_options)
         return 0
     finally:
         for server, thread in reversed(owned_servers):

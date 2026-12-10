@@ -1,0 +1,15 @@
+/* Use the same silhouette in dark and light themes. */
+.project-mark {
+  display: inline-block;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  vertical-align: middle;
+  background: currentColor;
+  mask: url("pymicroglia-logo.svg") center / contain no-repeat;
+}
+
+.brand .project-mark {
+  width: 1.9rem;
+  height: 1.9rem;
+}

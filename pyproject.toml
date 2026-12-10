@@ -115,7 +115,7 @@ include-package-data = true
 pymicroglia = ["aiify_map.md", "aiify_prepared/*", "data/*.json", "guide/*.md", "pymicroglia_context.json",
                "tracking/data/motion_engine/**/*", "tracking/data/completed_feedback_engine/**/*", "visualisation/review_assets/*.html",
                "visualisation/review_assets/*.css", "visualisation/review_assets/*.js",
-               "ui/*.json", "ui/static/*.html", "ui/static/*.css", "ui/static/*.js"]
+               "ui/*.json", "ui/static/*.html", "ui/static/*.css", "ui/static/*.js", "ui/static/*.svg", "ui/static/*.ico"]
 
 [tool.setuptools.dynamic]
 version = { attr = "pymicroglia.__version__" }

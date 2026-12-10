@@ -1,5 +1,7 @@
 # PyMicroglia
 
+<img src="docs/wiki/assets/pymicroglia-logo.svg" width="72" height="72" alt="PyMicroglia logo">
+
 [![Documentation Status](https://readthedocs.org/projects/pymicroglia/badge/?version=latest)](https://pymicroglia.readthedocs.io/en/latest/)
 [![PyPI](https://img.shields.io/pypi/v/PyMicroglia)](https://pypi.org/project/PyMicroglia/)
 

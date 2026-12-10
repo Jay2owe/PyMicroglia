@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PyMicroglia Workbench</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/pymicroglia-logo.svg">
+  <link rel="stylesheet" href="/assets/branding.css">
   <script>try{document.documentElement.dataset.pmWorkspace=localStorage.getItem("pm-workspace")||"micro";const choice=localStorage.getItem("pm-extras-theme")||"auto";document.documentElement.dataset.pmTheme=choice==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):choice;}catch{document.documentElement.dataset.pmWorkspace="micro";document.documentElement.dataset.pmTheme="dark";}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/exploration.css?v=20261006-1">
@@ -29,7 +31,7 @@
 <body>
   <div class="shell">
     <header class="masthead">
-      <div class="brand"><span class="brand-mark">&#10035;</span><span>PyMicroglia <small>WORKBENCH</small></span></div>
+      <div class="brand"><span class="project-mark" aria-hidden="true"></span><span>PyMicroglia <small>WORKBENCH</small></span></div>
       <nav class="top-tabs" aria-label="Workspaces">
         <button data-workspace="auto">Auto-Organotypic</button>
         <button data-workspace="motion">Motion tracks</button>

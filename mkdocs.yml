@@ -1,6 +1,6 @@
 site_name: PyMicroglia
 site_description: Reproducible microglial bioluminescence time-lapse analysis.
-site_url: https://pymicroglia.readthedocs.io/
+site_url: !ENV [PYMICROGLIA_DOCS_URL, 'https://pymicroglia.readthedocs.io/']
 site_author: Brancaccio Lab
 
 repo_url: https://github.com/Jay2owe/PyMicroglia
@@ -12,6 +12,8 @@ site_dir: site
 
 theme:
   name: material
+  logo: assets/pymicroglia-logo-light.svg
+  favicon: assets/pymicroglia-logo.svg
   features:
     - navigation.instant
     - navigation.tracking
