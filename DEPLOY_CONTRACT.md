@@ -1,6 +1,7 @@
 # PyMicroglia deploy contract
 
 <!-- deploy-required-channels: ["github-source", "pypi"] -->
+<!-- deploy-doc-surfaces: {"update": ["README.md", "README_AI.md", "CHANGELOG.md", "mkdocs.yml", "docs/wiki/**", "src/pymicroglia/guide/**", "src/pymicroglia/ui/README.md", "src/pymicroglia/aiify_prepared/**", "src/pymicroglia/*_context.json", "AGENTS.md", "CLAUDE.md"], "ignore": ["development/**", "tests/**", "tools/**", "docs/README.md", "docs/cell-centred-grids-pymicroglia/**", "docs/cell-outline-filters.md", "docs/cell-review-views_COMPLETED/**", "docs/fixed_bugs/**", "docs/linked-exploration_COMPLETED/**", "docs/mitosis-detector/**", "docs/motion-accepted-native-base.md", "docs/motion-complete-accepted-base.md", "docs/project-contracts.md", "docs/tracking-execution.md", "docs/tracking-naming-plan.md", "docs/ui-design/**", "docs/workbench-layout/**", "src/pymicroglia/aiify_map.md", "src/pymicroglia/figure_tables/README.md", "src/pymicroglia/measure/modules/README.md", "src/pymicroglia/tracking/README.md", "src/pymicroglia/video/README.md", "src/pymicroglia/visualisation/README.md"]} -->
 
 ## Scope and baseline
 
@@ -33,7 +34,7 @@ user-facing surface:
 
 Record the resolved versions of Auto-Organotypic, circadian-workbench,
 ReproFig and analysis-kit in the release evidence. There is no standalone EXE,
-Zenodo record, lab copy or documentation site for this package.
+Zenodo record or lab copy. GitHub Pages and Read the Docs publish the guide from docs/wiki.
 
 ## Gates
 
