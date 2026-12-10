@@ -1,6 +1,7 @@
 """Owned mapped evidence preserves values, source bytes and cleanup boundaries."""
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +40,11 @@ def test_owned_storage_is_exact_and_restored_on_error(tmp_path,fail):
 
 
 def test_bounded_option_reaches_correction_runner(tmp_path,monkeypatch):
+    from pymicroglia.tracking import shipped_engines
+    engine_code = shipped_engines.folder(shipped_engines.MOTION) / "code"
+    monkeypatch.syspath_prepend(str(engine_code))
+    monkeypatch.delitem(sys.modules, "common", raising=False)
+    (tmp_path / "config").write_text(json.dumps({"frame_interval_min": 30}))
     called=[]
     def run(*a,**kw):
         # Whole-movie arrays stay mapped; short frame calculations may use

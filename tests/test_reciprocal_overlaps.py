@@ -12,6 +12,7 @@ from pymicroglia.tracking import reciprocal_overlaps as repair
 @pytest.fixture
 def native(tmp_path, monkeypatch):
     engine = Path(__file__).parents[1]/'src/pymicroglia/tracking/data/motion_engine'
+    monkeypatch.syspath_prepend(str(engine / 'code'))
     source = (engine/'code/reciprocal_lineages.py').read_bytes().decode().replace('\r\n', '\n')
     path = tmp_path/'reciprocal_lineages.py'; path.write_text(source)
     module = ModuleType('reciprocal_lineages'); module.__file__ = str(path)

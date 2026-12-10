@@ -346,7 +346,7 @@ def test_the_pipelines_available_are_exactly_the_ones_named_and_no_others():
     has.
     """
     assert set(pipelines.available()) == set(pipelines.PIPELINE_NAMES)
-    assert pipelines.PIPELINE_NAMES == ('auto_microglia', 'dluc_single_cell', 'cry1_dluc_photon', 'bioluminescence', 'phase_green_red', 'rhythm_discovery', 'method_audit', 'measurement_relationships', 'behaviour_states', 'spatial_coordination', 'intervention_response')
+    assert pipelines.PIPELINE_NAMES == ('auto_microglia', 'native_red_green', 'dluc_single_cell', 'cry1_dluc_photon', 'bioluminescence', 'phase_green_red', 'rhythm_discovery', 'method_audit', 'measurement_relationships', 'behaviour_states', 'spatial_coordination', 'intervention_response')
 
 def test_the_two_registered_protocols_are_no_longer_pending():
     """Gate 9: all thirteen registered protocols are backed.

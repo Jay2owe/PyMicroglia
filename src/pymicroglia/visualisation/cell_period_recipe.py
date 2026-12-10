@@ -17,8 +17,7 @@ DEFAULT_CELL_PERIOD_RECIPE: dict[str, Any] = {
     "detrend": DEFAULT_DETREND_METHOD,
     "multiple_testing": "none",
     "min_cycles": 2.0,
-    "period_config": {"nlls_max_components": 5,
-                      "nlls_improvement_alpha": 0.05},
+    "period_config": {},  # Use the installed Workbench estimator defaults.
     "fft_component_test": True,
     "component_surrogates": 199,
     "component_block_hours": 4.0,

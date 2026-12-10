@@ -35,7 +35,7 @@ from ._auto_microglia_contracts import (
 from ._auto_microglia_support import (
     _measure_tracked, _eligible_tracks, _tracked_videos, _tracked_images,
     _cell_grids, _shared_cell_periods, _validate_cell_grid_options,
-    _mask_every, _measure_every, _small, _Registered,
+    MASK_STAGE, _mask_folder, _mask_every, _measure_every, _small, _Registered,
     _refine_tracking, _measure_gaps,
     _sequential_numbers, _numbered_periods, _numbered_gap_tables,
 )
@@ -192,7 +192,6 @@ def differences() -> list[dict[str, Any]]:
 #: Where the mask goes in Auto-Organotypic's chain. After ``split``, because a
 #: segment is its own recording and each one needs its own mask; before the
 #: outline, because nothing about a microglial cell is downstream of an SCN.
-MASK_STAGE = "cell_masks"
 MASK_AFTER = "split"
 MASK_TARGET = "pymicroglia.pipelines.cell_masks:mask_run"
 
@@ -292,19 +291,6 @@ def _masking_verdict(recordings, options: Mapping[str, Any],
             ("stale", "no mask written for these settings yet"))
     return out
 
-
-def _mask_folder(state: Mapping[str, Any], options: Mapping[str, Any]) -> Path:
-    """Where the masks go: beside the chain's other stages, under its root.
-
-    ``mask_output_dir`` overrides it, which is what lets this package's own
-    pipeline keep them in its run folder alongside the traces computed from
-    them.
-    """
-    named = options.get("mask_output_dir")
-    if named:
-        return Path(named)
-    root = state.get("output_root") or state.get("folder")
-    return Path(str(root)) / MASK_STAGE
 
 # --------------------------------------------------------------- the run
 def run(folder=None, *,

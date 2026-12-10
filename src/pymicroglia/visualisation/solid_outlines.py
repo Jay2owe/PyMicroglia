@@ -17,6 +17,8 @@ from typing import Mapping
 
 import numpy as np
 
+from ..measure.mask_geometry import open_outlines
+
 GREY = (120, 120, 120)
 
 
@@ -72,30 +74,3 @@ def outline_image(grey: np.ndarray, labels: np.ndarray, zoom: int, *,
         mask = edges(np.where(lab == label, lab, 0))
         image[thick(mask) if label in highlight else mask] = colour
     return image
-
-
-def open_outlines(rgb: np.ndarray, colour: tuple[int, int, int], *, tolerance: int = 60,
-                  min_pixels: int = 12) -> dict:
-    """Check a rendered picture: every outline drawn in `colour` should be a closed loop.
-
-    An outline drawn at native size and then enlarged with smoothing (a viewer, resize or video
-    encoder) breaks into open dashes; one drawn after enlarging encloses its cell. Counts the
-    connected outline pieces of at least `min_pixels` (8-connected, colour within `tolerance` summed
-    over RGB) and how many enclose nothing. Returns {"closed", "open", "open_fraction"}. A good
-    picture has open == 0 and closed equal to the number of cells drawn in that colour (smoothing
-    can also wash a line out of the colour range, which shows as fewer closed outlines).
-    """
-    from scipy import ndimage as ndi
-    line = np.abs(rgb[..., :3].astype(int) - np.asarray(colour)).sum(-1) < tolerance
-    pieces, _ = ndi.label(line, structure=np.ones((3, 3)))
-    closed = opened = 0
-    for index, box in enumerate(ndi.find_objects(pieces), 1):
-        piece = pieces[box] == index
-        if piece.sum() < min_pixels:
-            continue
-        if ndi.binary_fill_holes(piece).sum() > piece.sum():
-            closed += 1
-        else:
-            opened += 1
-    total = closed + opened
-    return {"closed": closed, "open": opened, "open_fraction": opened / total if total else 0.0}

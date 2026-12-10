@@ -109,3 +109,18 @@ def test_saved_run_records_carry_no_machine_folder():
     saved = json.loads(workbench.run_record_json(record))
     assert saved["cwd"] == "D:/data"  # replay resolves trace.csv against it
     assert saved["children"][0]["cwd"] == "."
+
+
+def test_period_and_phase_match_direct_workbench_call():
+    import circadian_workbench as cw
+    from pymicroglia import workbench
+
+    hours = np.arange(9., 120., .5)
+    values = 10 + np.cos(2 * np.pi * (hours - 3) / 17.29)
+    params = {**workbench.PERIOD_ANALYSIS_DEFAULTS, **workbench.DETREND_DEFAULTS}
+    forwarded = workbench.estimate_one(hours, values, params, "lomb", capture_details=True)
+    native = cw.trace(hours, values, name="cell trace").period(
+        "lomb", settings=forwarded["requested_settings"]).data["row"]
+    assert native["status"] == "ok"
+    for field in ("period_hours", "phase_hours", "p_value", "goodness_of_fit"):
+        assert forwarded[field] == native[field]

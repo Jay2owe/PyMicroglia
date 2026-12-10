@@ -15,7 +15,7 @@ def recording_mean_ratio(numerator, denominator, identities, *,
     retain missing observations, and average over the common recording window.
     A nonpositive denominator is explicitly undefined; no epsilon or clipping.
     """
-    from circadian_workbench.trace_filters import filter_trace
+    from ..workbench import filter_rhythm_trace
 
     if not np.isfinite(frame_interval_h) or frame_interval_h <= 0:
         raise ValueError('frame_interval_h must be positive and finite')
@@ -38,7 +38,7 @@ def recording_mean_ratio(numerator, denominator, identities, *,
         raw = series.to_numpy(float)
         if not np.isfinite(raw).any():
             return np.full_like(raw, np.nan)
-        filtered = raw.copy() if mean_window_frames == 1 else np.asarray(filter_trace(
+        filtered = raw.copy() if mean_window_frames == 1 else np.asarray(filter_rhythm_trace(
             hours, raw, filtering=dict(method='mean',
                 window_hours=(mean_window_frames - 1) * frame_interval_h,
                 max_gap_hours=1.5 * frame_interval_h, min_observations=1))['values'], float)

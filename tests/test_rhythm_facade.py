@@ -37,14 +37,17 @@ def test_legacy_address_reaches_every_period_method(method):
         "lomb", "chi_square", "f", "fft_nlls", "mesa", "mfourfit",
         "spectrum_resampling", "jtk", "ejtk",
     }
-    assert {item["key"] for item in rhythm.available_period_methods()} == expected
+    import circadian_workbench as cw
+    native = cw.call("period_methods").data["methods"]
+    assert rhythm.available_period_methods() == native
+    assert expected <= {item["key"] for item in native}
 
     hours = np.arange(0.0, 7 * 24.0, 0.5)
     values = 20.0 + 5.0 * np.cos(2.0 * np.pi * (hours - 4.0) / 24.0)
     result = rhythm.estimate_period(
         hours, values, method=method,
         config={
-            "period_detrend": "none", "nlls_max_components": 2,
+            "period_detrend": "none", "nlls_biodare_components": 2,
             "mesa_model_length": 20, "mfourfit_harmonics": 2,
             "mfourfit_step_hours": 0.2, "sr_iterations": 25,
             "sr_grid_points": 64, "sr_seed": 19,

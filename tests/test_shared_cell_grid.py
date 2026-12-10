@@ -80,11 +80,12 @@ def test_trace_and_native_panels_share_layout_and_drawing_does_not_compute(monke
     monkeypatch.setattr(workbench, 'estimate_one', refuse)
     first, second = Figure(), Figure()
     a, b = analyses(first, trace['analyses']), analyses(second, lag['analyses'])
-    np.testing.assert_equal(first.get_size_inches(), second.get_size_inches())
+    # Trace posters use compact rows; native scientific panels retain their own aspect.
+    assert first.get_figheight() < second.get_figheight()
     assert len(a.axes) == len(b.axes) == 2
     for x, y in zip(a.axes, b.axes):
-        # Native panels may letterbox internally to retain their physical aspect.
-        np.testing.assert_allclose(x.get_position(original=True).bounds, y.get_position(original=True).bounds)
+        trace_slot, native_slot = x.get_subplotspec(), y.get_subplotspec()
+        assert trace_slot.get_geometry() == native_slot.get_geometry()
     assert all(len(axis.lines) == 1 for axis in a.axes)
 
 

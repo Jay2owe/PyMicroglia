@@ -116,7 +116,7 @@ def rhythm_inputs():
         'rhythms':{'enabled':True,'measurements':['reporter_custom'],
             'analysis_options':{'fit_method':'fft_nlls','significance_method':'lomb','detrend':'none','period_min_hours':2.,'period_max_hours':16.,
                 'min_observations':24,'min_cycles':3.,'multiple_testing':'bh','rhythmic_alpha':.05,
-                'period_config':{'nlls_max_components':2,'nlls_circadian_min':6.,'nlls_circadian_max':12.}},
+                'period_config':{'nlls_biodare_components': 2, 'nlls_biodare_detrend': 'none'}},
             'comparisons':[{'measurement':'reporter_custom','baseline':'baseline','target_window':'followup','component_period_band':[6.,12.]}],
             'direct_change':{'method':'native_fit_covariance','properties':['period','amplitude','phase'],
                 'independent_window_errors':'Workbench generates separate independent white-noise streams for the two original windows',

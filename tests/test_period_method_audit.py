@@ -144,7 +144,7 @@ def test_common_comparison_is_the_completed_workbench_builder_not_a_refit(monkey
         return result
     monkeypatch.setattr(workbench, 'estimate_trace', compare)
     params = _params()
-    params.update(ejtk_permutations=25, jtk_periods=[8, 12, 16], jtk_seed=19, workbench_config={'nlls_max_components': 2, 'mesa_model_length': 12, 'jtk_max_points': 48})
+    params.update(ejtk_permutations=25, jtk_periods=[8, 12, 16], jtk_seed=19, workbench_config={'nlls_biodare_components': 2, 'mesa_model_length': 12, 'jtk_max_points': 48})
     frame = _two_length_frame().query('identity == 7')
     _, results, _, _, _ = _builder_globals()['analyse_traces'](frame, identities=[7], metrics=['corrected_mean'], detrends=['linear'], estimators=['lomb', 'mesa', 'fft_nlls', 'ejtk'], median_window_points=3, params=params, fallback_significance_method='lomb', correction='none', alpha=0.05, min_observations=24, min_cycles=3)
     assert len(captured) == 2

@@ -7,6 +7,12 @@
 - Launch the branded PyMicroglia browser and desktop workbench. The
   Branching Cell mark also appears in the trace and correction reviewers.
 - Use the Auto-Organotypic 0.11 series for the integrated workbench.
+- Use Circadian Workbench 0.20 for period and phase estimates, input filters,
+  optical rhythms and fitted-component displays. The cell-grid recipe uses
+  Workbench's native FFT-NLLS defaults. When replaying an older recipe, remove
+  the retired `nlls_max_components` and `nlls_improvement_alpha` overrides to
+  use automatic component selection. Record the Workbench version with results.
+- Include the JSON encoder required to save and reopen correction histories.
 - The 0.4.0 release shipped the accepted Motion correction sequence and
   Circadian Workbench 0.15 support on its tracking branch. This release
   includes that correction sequence and rhythm adapter alongside the new

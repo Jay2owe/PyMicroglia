@@ -5815,9 +5815,6 @@
             "time_series/time_series",
             "ultradian/ultradian",
             "wavelet/wavelet",
-            "wavelet/wavelet_average",
-            "wavelet/wavelet_phase",
-            "wavelet/wavelet_amplitude",
             "wavelet_coherence/cross_wavelet",
             "wavelet_coherence/wavelet_coherence",
             "wavelet_coherence/wavelet_phase_difference",
@@ -6217,9 +6214,6 @@
             "time_series/time_series",
             "ultradian/ultradian",
             "wavelet/wavelet",
-            "wavelet/wavelet_average",
-            "wavelet/wavelet_phase",
-            "wavelet/wavelet_amplitude",
             "wavelet_coherence/cross_wavelet",
             "wavelet_coherence/wavelet_coherence",
             "wavelet_coherence/wavelet_phase_difference",
@@ -6420,10 +6414,7 @@
         "component_seed": 20260923,
         "fit_method": "fft_nlls",
         "significance_method": null,
-        "period_config": {
-          "nlls_max_components": 5,
-          "nlls_improvement_alpha": 0.05
-        },
+        "period_config": {},
         "period_min_hours": 2.0,
         "period_max_hours": 48.0,
         "rhythmic_alpha": 0.05,
@@ -6749,6 +6740,7 @@
             "jtk",
             "lomb",
             "mesa",
+            "mesa_burg",
             "mfourfit",
             "spectrum_resampling"
           ]
@@ -7276,6 +7268,7 @@
             "jtk",
             "lomb",
             "mesa",
+            "mesa_burg",
             "mfourfit",
             "spectrum_resampling"
           ]
@@ -7806,6 +7799,7 @@
             "jtk",
             "lomb",
             "mesa",
+            "mesa_burg",
             "mfourfit",
             "spectrum_resampling"
           ]
@@ -8656,6 +8650,7 @@
             "jtk",
             "lomb",
             "mesa",
+            "mesa_burg",
             "mfourfit",
             "spectrum_resampling"
           ]
@@ -21195,6 +21190,7 @@
             "jtk",
             "lomb",
             "mesa",
+            "mesa_burg",
             "mfourfit",
             "spectrum_resampling"
           ]
@@ -21690,6 +21686,7 @@
             "jtk",
             "lomb",
             "mesa",
+            "mesa_burg",
             "mfourfit",
             "spectrum_resampling"
           ]
@@ -23845,6 +23842,7 @@
             "jtk",
             "lomb",
             "mesa",
+            "mesa_burg",
             "mfourfit",
             "spectrum_resampling"
           ]
@@ -35134,6 +35132,7 @@
             "jtk",
             "lomb",
             "mesa",
+            "mesa_burg",
             "mfourfit",
             "spectrum_resampling"
           ]
@@ -36687,9 +36686,6 @@
         "time_series/time_series",
         "ultradian/ultradian",
         "wavelet/wavelet",
-        "wavelet/wavelet_average",
-        "wavelet/wavelet_phase",
-        "wavelet/wavelet_amplitude",
         "wavelet_coherence/cross_wavelet",
         "wavelet_coherence/wavelet_coherence",
         "wavelet_coherence/wavelet_phase_difference",
@@ -38192,6 +38188,7 @@
         "jtk",
         "lomb",
         "mesa",
+        "mesa_burg",
         "mfourfit",
         "spectrum_resampling"
       ]

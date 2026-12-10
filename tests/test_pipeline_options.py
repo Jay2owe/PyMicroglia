@@ -160,7 +160,7 @@ def test_complex_time_coordinates_are_refused(tables):
         resolve(tables)
 
 def test_engine_choices_inherit_and_a_significance_bearing_estimator_does_not_replace_test(tables):
-    params = {'period_estimation_method': 'chi_square', 'primary_rhythm_test': 'f', 'period_search_hours': [3.0, 36.0], 'rhythmic_alpha': 0.02, 'detrend': 'moving_median', 'detrend_window_hours': 8.0, 'min_observations': 30, 'min_cycles_for_confident_period': 4.0, 'multiple_testing': 'bonferroni', 'workbench_config': {'nlls_max_components': 2}}
+    params = {'period_estimation_method': 'chi_square', 'primary_rhythm_test': 'f', 'period_search_hours': [3.0, 36.0], 'rhythmic_alpha': 0.02, 'detrend': 'moving_median', 'detrend_window_hours': 8.0, 'min_observations': 30, 'min_cycles_for_confident_period': 4.0, 'multiple_testing': 'bonferroni', 'workbench_config': {'nlls_biodare_components': 2}}
     result = resolve(tables, rhythm_params=params)
     assert result.analysis_options['fit_method'] == 'chi_square'
     assert result.analysis_options['significance_method'] == 'f'
@@ -178,13 +178,13 @@ def test_complete_shared_option_contract_survives_overrides(tables, monkeypatch)
         raise AssertionError('option resolution must not fit or detrend data')
     monkeypatch.setattr(circadian, 'estimate_one', must_not_fit)
     monkeypatch.setattr(circadian, 'detrend_trace', must_not_fit)
-    options = {**circadian.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS, **circadian.DETREND_DEFAULTS, 'fit_method': 'fft_nlls', 'significance_method': 'lomb', 'period_config': {'nlls_max_components': 1}, 'period_min_hours': 4.0, 'period_max_hours': 40.0, 'detrend': 'none', 'detrend_polynomial_degree': 4, 'detrend_bandwidth_hours': 6.0, 'detrend_lowess_fraction': 0.3, 'detrend_asls_asymmetry': 0.02}
+    options = {**circadian.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS, **circadian.DETREND_DEFAULTS, 'fit_method': 'fft_nlls', 'significance_method': 'lomb', 'period_config': {'nlls_biodare_components': 1}, 'period_min_hours': 4.0, 'period_max_hours': 40.0, 'detrend': 'none', 'detrend_polynomial_degree': 4, 'detrend_bandwidth_hours': 6.0, 'detrend_lowess_fraction': 0.3, 'detrend_asls_asymmetry': 0.02}
     result = resolve(tables, request(analysis_options=options), rhythm_params={'workbench_config': {'jtk_seed': 42}})
     assert set(result.analysis_options) == set(circadian.CIRCADIAN_ANALYSIS_OPTIONS)
     for name, value in options.items():
         if name != 'period_config':
             assert result.analysis_options[name] == value
-    assert result.analysis_options['period_config'] == {'jtk_seed': 42, 'nlls_max_components': 1}
+    assert result.analysis_options['period_config'] == {'jtk_seed': 42, 'nlls_biodare_components': 1}
     assert result.rhythm_params['workbench_config'] == result.analysis_options['period_config']
     assert result.workbench_version == circadian.WORKBENCH_VERSION
     assert not result.rhythm_params['descriptive_cosinor']
@@ -216,12 +216,12 @@ def test_fingerprints_settings_and_sample_mapping_contribute_to_identity(tables)
         resolve_request(request(), source_run='run-one', tables=tables, input_hashes={})
 
 def test_nested_settings_are_detached_and_immutable():
-    raw = {'period_config': {'nlls_max_components': 2}, 'metrics': ['a']}
+    raw = {'period_config': {'nlls_biodare_components': 2}, 'metrics': ['a']}
     saved = Settings(raw)
     identity = content_id(saved)
-    raw['period_config']['nlls_max_components'] = 3
+    raw['period_config']['nlls_biodare_components'] = 3
     saved['metrics'].append('b')
-    assert saved['period_config']['nlls_max_components'] == 2
+    assert saved['period_config']['nlls_biodare_components'] == 2
     assert saved['metrics'] == ['a']
     assert content_id(saved) == identity
     assert content_id({'b': 2, 'a': 1}) == content_id({'a': 1, 'b': 2})

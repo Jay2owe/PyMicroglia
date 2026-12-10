@@ -63,7 +63,6 @@ def draw(figure, data, *, style=None, **options):
     axis.spines[['right', 'top']].set_visible(False)
     plotted = exported_rows
     if view == 'time_course':
-        import pandas as pd
-        plotted = pd.concat([row['table'].assign(group=row['group'])
-                             for row in data['timeline']], ignore_index=True)
+        from ...figure_tables.comparison import timeline_table
+        plotted = timeline_table(data["timeline"])
     return Drawn(plotted, axis)

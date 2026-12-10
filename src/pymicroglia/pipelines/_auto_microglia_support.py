@@ -8,6 +8,23 @@ from typing import Any, Mapping, Sequence
 from ..review import Review
 
 
+MASK_STAGE = "cell_masks"
+
+
+def _mask_folder(state: Mapping[str, Any], options: Mapping[str, Any]) -> Path:
+    """Where the masks go: beside the chain's other stages, under its root.
+
+    ``mask_output_dir`` overrides it, which is what lets this package's own
+    pipeline keep them in its run folder alongside the traces computed from
+    them.
+    """
+    named = options.get("mask_output_dir")
+    if named:
+        return Path(named)
+    root = state.get("output_root") or state.get("folder")
+    return Path(str(root)) / MASK_STAGE
+
+
 def _validate_cell_grid_options(image_options: Mapping[str, Any] | None,
                                 video_options: Mapping[str, Any] | None) -> None:
     """Reject misspelled visual settings before running the upstream chain."""

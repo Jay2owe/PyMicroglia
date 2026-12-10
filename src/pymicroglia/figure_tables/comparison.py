@@ -190,6 +190,11 @@ def prepare_frames(frame, config, *, conditions=(), metric_label=None):
                             recordings=int(frame.recording_id.nunique()), samples=len(samples), observations=len(frame)))
 
 
+def timeline_table(timeline):
+    """The time-course values exported with each group label."""
+    return pd.concat([row["table"].assign(group=row["group"]) for row in timeline], ignore_index=True)
+
+
 def prepare(source, options):
     """Registered figure entry point; reads saved tables without fitting/tests."""
     from hashlib import sha256
