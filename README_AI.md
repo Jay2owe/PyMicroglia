@@ -78,12 +78,35 @@ images keep all identities for review. `eligibility_max_gap_h`,
 limits and the `analysis`, `videos`, and `images` destinations independent.
 Filtered views preserve identity numbers and never feed back into Motion.
 
+After tracking, `tracking.post_refine.refine_motion` can redraw each tracked
+cell's outline with a refiner without changing identities. For LV200 red
+(CD68-mCherry) use `method="lv200_red"`: it outlines the whole cell rather than
+the tracking core, then `tracking.outline_morph` replaces one-frame failures
+(the refiner kept the tracking outline, or the outline fell below half or rose
+past twice its neighbours' area) with a morph of the good outlines either side.
+Measure the returned `measurement_labels` with
+`measure.expanded_channels.measure(..., options={"background_statistic":
+"median"})`: each outline grown 3 px, minus the median of a 4-12 px local ring
+times the grown area.
+
 `tracked_cell_video` and `tracked_cell_image` draw the accepted per-identity
 outside boundaries over original photons. Outline width, opacity and colours,
 contrast, display-only smoothing, timestamps, playback speed, and the still
 frame are configurable. Use `pymicroglia describe cell_eligibility`,
 `pymicroglia describe tracked_cell_video`, or
 `pymicroglia describe tracked_cell_image` for the live parameters.
+
+## Correcting tracks and Jamie's review
+
+After tracking, an agent authorised to correct a recording follows Motion's
+`motion_edit/guide/agent-review.md`: audit the finished run, make each
+correction as a new editor session (the original labels never change), and
+render Before/After/Changes. Jamie reviews the session in the workbench's
+track review, `pymicroglia ui --motion-root "<Motion folder>"`, which starts
+Motion's editor service with the window; one session also opens with
+Motion's `edit_tracks.cmd <session folder>`. The video is an aid, not the
+review: measurements use only a session Jamie has reviewed, exported through
+the editor's measurement handoff.
 
 # Measure accepted identities
 
@@ -102,6 +125,56 @@ replication unit before calling Circadian Workbench. Input hashes and applied
 module settings travel with the run.
 
 # Unknown microglial rhythms
+
+## Optional simulation-based rhythm test
+
+`pymicroglia.test_simulation_rhythm` is an opt-in action using single-plane
+recorded pixels and saved detected identity outlines. Supply `outlines` and
+the actual `times_h`, or an explicitly measured `interval_hours`. Pixels and
+outlines must already be aligned in space and time. The existing measured
+instrumental-control gate applies. This action leaves standard rhythm analyses
+unchanged and does not rerun tracking.
+
+The test sums recorded light inside each outline and removes a neighbour-excluded
+local background. It predicts each outline's response to constant emission,
+then fits candidate emission periods through that response. One spatial
+light-distribution rule and Gaussian blur width are selected from all eligible
+unchanged cell/channel traces and fixed across the recording. Period, phase,
+amplitude, emission drift and remaining background are fitted individually.
+
+`processing` accepts `none`, `asls`, `mean3`, `asls_mean3`, or a list of them.
+Shared optics are selected before preprocessing. `selection="fixed"` uses the
+requested `pattern` and `blur_pixels` for the entire recording. `options`
+controls the period grid/refinement, residual blocks, surrogate count, seed,
+minimum cycles and alpha. These optical conditions are hypotheses, not
+microscope calibration or verified anatomy.
+
+Results retain the shared conditions, each period and conditional p-value,
+the predicted recorded-light curve, and the model-scaled emission estimate.
+The prediction is the camera readout, not the underlying emission. Missing
+outlines stay gaps. Default significance uses 199 four-hour residual-block
+permutations with shared optics fixed; it is exploratory, unadjusted and does
+not account for selecting conditions from the same data. Below two observed
+cycles or five blocks, significance remains unavailable. No known biological
+input or RNA transcription trace is inferred.
+
+With `output_dir`, the action saves `simulation_rhythm_results.csv` and
+`simulation_rhythm_traces.csv`, with metadata in the existing hidden metadata
+folder. All numerical fitting is provided by the public Circadian Workbench
+optical-rhythm module; the package does not import development scripts.
+
+```python
+import pymicroglia as pm
+
+result = pm.test_simulation_rhythm(
+    "recording.tif",
+    outlines="detected_identity_masks.tif",
+    interval_hours=0.5,
+    control=measured_instrumental_control,
+    processing=["none", "asls_mean3"],
+    output_dir="simulation_rhythm",
+)
+```
 
 Different cells and measurements can have short, approximately daily, long,
 multiple or undetectable rhythms. A period search range is an analysis setting,
@@ -125,6 +198,61 @@ daily question and recorded opt-in. Phase comparison needs supported compatible
 periods; converting to cycle fractions establishes no synchrony.
 Tissue period maps summarize contributing cells with occupancy-time-weighted
 averaging by default; they do not detect a rhythm at each pixel.
+
+In the workbench, **Dashed rhythm fit** is an optional trace overlay, off by
+default. Enable it in Measurement trace settings or the All cell traces
+toolbar; the setting is shared by the selected cell, nearby cells and grid,
+and restored with the workspace. Solid lines remain measured values.
+
+For saved FFT-NLLS results, dashed lines evaluate the original complete
+multi-component model and restore its analysis baseline to the original
+measurement units. The selected metric chooses its own model. Display
+smoothing does not refit or retest it. Curves retain the original clock,
+missing samples and fit boundaries. Unanalysed cells or estimators without
+saved model parameters show no substitute curve. The read-only
+`/api/exploration/rhythm-fits` endpoint supplies the same overlay values.
+
+In **All cell traces**, **Compare cells** selects the identities to show.
+**Layout** switches between the complete grid, **Overlay cells**, and
+**Stack cells**. Stacks align the time axes; overlays distinguish each series
+by colour. Clicking a trace moves the shared time cursor. In a stack, it also
+selects that cell. In an overlay, clicking a measured curve or its legend
+selects that identity. Clicking empty space moves time without changing the
+selected cell. The default remains the complete grid.
+
+In **Measurement trace → Settings**, tick **Extra measurements** and choose
+**Stack** or **Overlay**. These choices apply to the selected cell, nearby
+cells and the all-cell view. Total light and mean light can be shown together.
+**Overlay scale** offers original units or **Each trace 0–1**. The latter
+uses each measured trace's minimum and maximum, applying the same conversion
+to its saved fit; it never changes saved measurements or model parameters.
+Constant traces appear at 0.5 and missing observations remain missing.
+An asterisk identifies each series with a significant saved rhythm. These
+display choices are remembered with the recording.
+
+The workbench's top **Method** selector swaps the period estimator and its
+rhythmicity test together. **Detrending** sits alongside it; **Advanced**
+exposes the separate estimator and test, period bounds, sample/cycle limits,
+significance threshold and multiple-testing correction. Method choices come
+from the installed Circadian Workbench's public registry.
+
+**Shown results** names the method, detrending and period search used for the
+stored analysis. Changing controls creates **Pending** settings; it does not
+reclassify cells or replace plots. **Apply rhythm settings** runs the selected
+measurements for all cells; **Use shown settings** restores the saved recipe
+without running anything. Pending choices survive a reload.
+
+The accepted Fourier component test requires robust linear detrending with
+no multiple-testing correction. Its shortcut explicitly selects those
+requirements. Choosing another baseline preserves that baseline and switches
+to the labelled FFT–NLLS plus Lomb–Scargle test instead; the pending notice
+names the change. No estimator or significance test is silently substituted
+by the scientific backend.
+
+The **Extra measurements** picker and measurement **Stack / Overlay** selector
+also appear directly above the all-cell traces. They share their settings
+with the selected and nearby cells. These display controls are separate from
+the measurements selected for rhythm analysis.
 
 # Learn and replay cell states
 
@@ -164,6 +292,22 @@ Lifecycle tables retain accepted starts, ends and intervening events.
 Discover event names from `pymicroglia.measure.modules.lifecycle.EVENTS`.
 Film rendering does not infer events again.
 
+An intensity-only run has no lifecycle classifications. For post-tracking
+refinement, classify starts, ends and divisions from the **original accepted
+Motion masks and unclaimed foreground**, then display those saved decisions
+with the refined outlines. The explicit `calculate_lifecycle_review` helper
+in `pymicroglia.ui.exploration_lifecycle` uses the original, checksum-pinned
+tracking attachment or explicitly supplied original inputs. It rejects
+differences in identity presence or recording time. It never substitutes
+refined masks for missing original inputs.
+
+The review is saved under `AI_Exports/lifecycle_review`, with its input
+fingerprints, native method settings and reproducing script. Verified tables
+are shared by Events, the track timeline, event markers and native figures
+and cell films. Original measurements and the main manifest stay unchanged.
+Candidate events retain their candidate status; they are not biological
+confirmations. Opening a page only reads the saved review.
+
 The display-only `follow` action accepts a saved run, recording stem,
 identities, events, cell limit and span. Choose `recording`, `lifespan` or
 `event`; the last makes one clip around each selected event, with
@@ -174,7 +318,38 @@ Auto-Organotypic supplies display filtering and video encoding. Frame images
 are retained only with `keep_frames=True`. Films do not alter measurements,
 segmentation, ownership or event decisions.
 
+The **Events** page in the left PyMicroglia extras sidebar opens a cell-image
+grid of all saved lifecycle events, state changes and tracking gap assessments.
+Inner tabs select All events or individual event types. Each tile represents
+one recorded occurrence, with cell identity, time, status and any missing mask
+shown explicitly. All matching previews fill automatically with progress;
+opening a tab does not run analysis or encode films. Empty event types show
+that there are no saved matching events.
+
+Click a tile to scrub its original frames, play an existing film, or explicitly
+save an event video. Back to grid returns to the same filtered gallery.
+Display controls set context, speed, crop size and colour; noise filtering is off.
+Event filters and options sit in a panel on the right beside the grid or player; the
+shared left navigation keeps the same appearance across pages.
+Tracking assessments keep their status and do not become confirmed births or
+merges. Inspect opens the same cell and frame in the existing linked plots.
+
+For scripts, `event_frames` restricts films to exact saved event frames, while
+`frame_range=[first, last]` trims the inclusive native frame range. Saved frame
+and time coordinates are retained. New UI films and their reproducing Python
+scripts are written to the selected run's `AI_Exports/event_videos` folder.
+
 # Figures and independent views
+
+The approved cell dynamics methods are independent analyses and outputs:
+`mask_change_map` compares consecutive saved footprints, `cell_time_sculpture`
+stacks observed outlines in time, `cell_trace_card` pairs a sharp crop with raw
+signal/mean/area traces, `cell_card_video` animates synchronized crops and trace
+cursors, and `recording_barcode` plots one native-time row per saved identity.
+Each reads its own recorded inputs from a measurement run. Their numerical
+functions in `measure.mask_changes`, `measure.cell_signal`, and
+`figure_tables.outline_history`, `cell_cards` and `recording_barcode` can also
+be called without drawing. These are not an automatic HTML export stage.
 
 One action names one figure. `describe` lists view choices and options.
 Leaving `view` unset composes the figure. Review figures carry
@@ -202,6 +377,169 @@ Transition matrices use `transition_normalisation` (`row`, `column` or
 Cell films use `cell_count` to cap automatic selection; figure `cells`
 selects identities or a count according to its documented syntax.
 
+## Cell grid
+
+One **Cell grid** action in **All methods** covers cell traces and Circadian
+Workbench's single-trace analyses. Shared controls select measurements, cells,
+preprocessing and grid dimensions. **Analysis settings** contains the selected
+analysis's declared controls. Switching views preserves settings for that
+analysis; controls from another analysis are not submitted. Calculations start
+only with Run, and cell progress appears in the job tray.
+
+```python
+from pymicroglia.figure_tables.actions import cell_grid
+cell_grid(run, stem=recording, cells='all', metrics=['integrated_density'],
+          analysis='wavelet_spectrum/wavelet',
+          preprocessing={'mean_frames': 3, 'detrend': 'robust_linear'},
+          grid_columns=8)
+```
+
+The default analysis is `trace`: measured traces with the existing optional
+fitted curves and unadjusted period tests. Trace-specific controls are passed
+as `analysis_parameters`, for example `{'period_testing': False}`.
+The default metric is raw `integrated_density` (uncorrected total light), with
+a strict centered three-frame mean followed by robust linear detrending.
+To plot a previously smoothed column, set `mean_frames=1`; applying another
+mean to a `_mean3` column is refused. Preprocessing never bridges missing frames.
+`detrend_options` accepts the public Workbench trace.detrend keywords.
+
+For native Workbench plots, use the installed analysis/view keys returned by
+`pymicroglia.figure_tables.cell_grid.catalogue()`. Each native view keeps its
+scientific axes, units, masks and colour scale, within the shared grid layout.
+Recording analyses use the measured sampling interval, including fractional
+minutes, unless `analysis_settings` explicitly overrides `bin_minutes`.
+
+Several compatible views can be compared for each cell:
+
+```python
+cell_grid(run, stem=recording, analysis='wavelet_spectrum/wavelet',
+          analysis_views=['wavelet_spectrum/wavelet',
+                          'wavelet_spectrum/wavelet_phase',
+                          'wavelet_spectrum/wavelet_amplitude'],
+          analysis_parameters={'wavelet_options': {'seed': 17}})
+```
+
+These three views share one spectrum calculation per cell. Views in one
+comparison must accept the supplied analysis parameters; use separate calls
+for analyses requiring different parameters. Completed data are prepared
+before rendering; layout and drawing helpers cannot start numerical analyses.
+Exports retain raw, mean-filtered and processed inputs, per-cell status,
+preprocessing records, native results and scripts, and exact figure data.
+
+The older `cell_analysis_grid` and `all_cell_trace_grid` actions remain callable
+with their existing defaults and saved options. Their interface cards are
+replaced by the canonical Cell grid card.
+
+### Overlays and stacked lanes
+
+Open **Grid arrangement and overlays** to choose **overlay**, **stack**, or
+**separate**. Stacking is like placing several labelled strips inside each
+cell's grid slot: each strip retains its own vertical axis. Measurements still
+come from `metrics`, and all cells are selected with `cells='all'`.
+
+```python
+cell_grid(run, stem=recording, metrics=['integrated_density', 'area_px'],
+          grid_presentation={'layout': 'stack',
+                             'trace_layers': ['raw', 'mean', 'processed']})
+```
+
+Trace layers select raw observations, frame means, processed values and completed
+fits. Raw and mean layers retain original units. Processed and fit layers use
+the selected trace normalization. Mixed units or normalized and unnormalized
+layers need stack/separate; overlays require compatible scales. To overlay raw
+and mean total light, select those layers, or set `trace_normalization='none'`
+in `analysis_parameters` when including processed values.
+
+Trace controls also expose completed fit overlays, legend visibility, line width
+and opacity. FFT-NLLS curves evaluate completed components; other period methods
+use the existing fixed-period descriptive cosinor during preparation. Drawing
+does not fit or repeat period tests. Absent fits remain labelled as unavailable.
+These choices survive browser reloads. Native plots keep their
+existing `analysis_display` controls for colours, legends and text sizes.
+
+To inspect every wave fitted by Fourier transform plus nonlinear least squares
+(FFT-NLLS), enable **All tested fitted components** under **Grid arrangement
+and overlays**. Choose **Overlay** to draw the waves together, or **Stacked
+lanes** for one labelled strip per component inside each cell's slot.
+
+```python
+cell_grid(run, stem=recording, analysis='trace',
+          grid_presentation={'fft_components': True, 'layout': 'stack'})
+```
+
+Red means that component's conditional, unadjusted test has `p < rhythmic_alpha`
+(default 0.05). It does not mean the fitter selected that component. Other or
+untestable components stay grey, with their period and p-value or test status.
+The observed trace and summed fit are neutral in this mode. Every fitted wave
+is shown, including non-significant secondary components. Contributions are
+zero-centred and share the trace's normalization factor; they are not separately
+rescaled. Missing frames remain gaps, and unavailable waves retain a reason.
+
+This also works with `analysis='compare_periods/fft_nlls_components'`. That native
+view defaults to the FFT-NLLS method and tests its exact fitted input during
+preparation using 199 block surrogates, four-hour blocks and the recorded seed.
+Its test settings, inputs and results accompany the export as `component_tests`.
+The trace view retains its existing component-test controls and `components`
+evidence table. Drawing and switching an already prepared layout never fit or
+retest components. This option is off by default.
+
+Native compatible line plots, such as autocorrelations and periodograms, can
+overlay selected measurements within each cell and analysis. Wavelet maps and
+other geometries use stack/separate. Select several views with the **analysis
+views** checkboxes under **More settings**, then use stack to place them together
+within each cell's slot. All selected views must accept the supplied parameters.
+Different cells remain distinct slots; this control does not pool cells.
+
+The default arrangement preserves previous calls. Presentation choices are
+recorded in the exported settings, with exact layer values, composed native
+definitions and the original numerical evidence retained separately.
+
+## Compatible cell analysis calls
+
+`cell_analysis_grid` draws a separate Circadian Workbench plot for every selected
+cell and measurement. In the app, open **Cell grid**, choose the analysis
+and measurement, then run it. The analysis selector includes the Workbench's
+single-recording interface analyses and its core trace plots: wavelet power,
+phase, amplitude and average power; autocorrelation; spectra; periodograms;
+profiles; period-method comparisons; cosine and damped fits; phase tracking;
+actograms; and signal preparation. Pairwise coupling, channel comparison and
+wavelet coherence require `reference_metric`, another column from the same cell.
+Cohort statistics, spatial maps and experimental-design calculations retain
+their own Workbench workflows because they require more than one cell trace.
+
+```python
+from pymicroglia.figure_tables.actions import cell_analysis_grid
+
+cell_analysis_grid(run, stem=recording,
+                   analysis='wavelet_spectrum/wavelet',
+                   metrics=['integrated_density_mean3'], grid_columns=4)
+```
+
+Use `analysis='autocorrelation/autocorrelation'` for lag correlation with the
+cell's own trace. `analysis_settings` accepts the Workbench's exact recording
+configuration names. `analysis_parameters` accepts the selected action's exact
+parameters; numeric wavelets use `{'wavelet_options': {...}}`. The interface
+shows the selected action's parameter help. `analysis_display` controls appearance
+without changing analysis values. Defaults come from the Workbench; this grid
+does not inherit the trace grid's fitted-period recipe. The default measurement
+is the existing three-frame mean of total light, with no additional smoothing.
+
+`cells='all'` retains every measured identity. An integer selects that many
+longest-observed cells; a comma-separated string selects exact identities
+(`'3,'` selects cell 3 alone). Multiple measurements get separate panels.
+
+Absent cells retain known native recording-clock slots as missing values.
+No observations are interpolated. Numeric wavelets require regular sampling;
+an unsupported trace remains visible with its failure reason. Exploratory
+per-cell rhythmicity uses unadjusted probabilities by default. Analyses needing
+stimulus times or other experimental inputs require those parameters explicitly.
+
+The existing figure exporter saves the grid and exact plotted table. Companion
+`statistics`, `input_traces` and `settings` tables retain each cell's status,
+full numerical results, native Workbench run records and replay scripts. Drawing
+uses the Workbench's native vector renderer, retaining uncertainty masks,
+significance outlines, axis units and editable text.
+
 # Six saved scientific workflows
 
 Workflow actions read saved measurements; multiple movies require pooled tables.
@@ -227,6 +565,140 @@ A prepared request can be submitted with
 `run_action('rhythm_discovery', run=folder, pipeline_request=request_path,
 if_exists='skip', claim=question)`. Audit profile export is an explicit
 selection of saved decisions; rendering does not select a method.
+
+## Tracked-cell grids in the automated run
+
+`auto_microglia.run` saves two display-only views after tracking and eligibility:
+
+- `tracked_cell_grid=True` writes a still grid under `visual/images/<recording>/`.
+  Every cell in the **images** eligibility view gets a row. Six requested
+  circadian-time moments show each cell's own best scored cycle by default;
+  the shared grid may add a closing column. Set
+  `tracked_cell_grid_options={"shared_time": "recording"}` to compare the same
+  source hours, or use `{"shared_time": "event", "event_hour": 24}` for hours
+  relative to an event. A cell without a complete usable cycle keeps a marked
+  unavailable row.
+- `tracked_cell_video_grid=True` writes a synchronized movie under
+  `visual/videos/<recording>/`. Every cell in the **videos** eligibility view
+  follows its centre through every original photon frame by default. A missing
+  mask keeps the current photon frame, interpolates the crop centre across an
+  internal gap, and is visibly marked; no mask is invented.
+
+Both grids keep all cells by default. Set `significant_period_only=True` in
+either grid's `*_options` to require a significant test **and** a supported
+estimated period. The default test is shared with `all_cell_trace_grid`:
+uncorrected whole-cell total light, a centered three-frame arithmetic mean
+within uninterrupted observed runs, robust-linear detrending, FFT-NLLS estimation,
+and an uncorrected conditional component test. `period_recipe` can replace its
+method, test, detrending, period bounds, minimum observations/cycles, alpha,
+correction and component settings. It accepts a settings mapping, a JSON file
+holding that mapping, or a validated method-audit settings profile exported
+for the `integrated_density_mean3` measurement. The grid report saves the resolved recipe,
+per-cell verdicts and reasons for exclusion.
+
+New measurement runs save `integrated_density` (the original within-mask pixel
+sum) and `integrated_density_mean3` (its centered three-frame mean). The latter
+is the default reporter metric for measurements and figures. Earlier saved runs
+retain their recorded columns and can be viewed by choosing an available metric.
+
+In the automated run, `tracked_cell_period_recipe` is the one recipe for both
+grids. When either grid requests significant periods, the chain tests the
+complete tracked population once, saves `tracked_cell_period_selection`, and
+passes those same verdicts to both views. Different image and video eligibility
+views therefore cannot change the statistical test family. If their photon
+`trace_channel` settings differ, the run refuses to call the results shared.
+
+Tracking-quality filters are independent of period selection. Direct grids
+accept `max_gap_frames`, `max_missing_frames` and `max_missing_fraction`;
+unset limits exclude nobody. A gap is a consecutive absence between the first
+and last mask; missing counts and fractions include recording edges. Counts
+exclude above the limit; the fraction excludes at or above it. For the
+automated chain, use `eligibility_max_gap_frames` and
+`eligibility_max_missing_frames` alongside its existing hour and fraction
+limits, then include `"images"` and/or `"videos"` in
+`eligibility_exclude_from`. Set an unused hour or fraction limit to `None`.
+
+Both actions crop at the original pixel scale. `crop_basis="largest_cell"`
+gives every tile one fixed square large enough for the largest observed cell;
+`"own_cell"` sizes each cell separately, and `crop_size_px=(width, height)`
+uses an exact rectangle. `crop="tight"`, `"standard"` or `"wide"` adds the
+accepted Auto-Organotypic outline margin. The still and video `*_options`
+mappings pass Auto-Organotypic's grid settings through, including display
+range, lookup table, labels, timestamp, layout and video encoding. The two
+switches are independent of `tracked_measurement` and of the existing
+whole-field and tracked-outline exports.
+
+Still grids center each selected frame on the bright part of its observed
+mask by default (`centre_method="intensity_weighted"`). Pixel weights are
+original photon intensities above the dimmest pixel inside that mask; a
+uniform mask falls back to its geometric center. This changes the crop only,
+not the image values, outline or measured trace. Use `centre_method="mask"`
+for the geometric mask center. Video grids use geometric mask centers by
+default, then steady the moving crop with a centered five-frame median and
+triangular mean (`centre_smoothing_frames=5`). Set this to zero for exact
+frame-by-frame centers, or another positive odd window for a different
+amount of smoothing. The observed outline follows the original mask.
+`centre_deadband_fraction=0.05` then keeps a video crop still until its
+candidate center moves more than 5% of that tile's short side. Beyond that
+boundary the crop follows only the excess movement. Set zero to disable it.
+
+For stills with `crop_basis="own_cell"`, `fill_tile=True` enlarges each
+individual tight crop to fill the common grid slot. Each still or video cell
+keeps one crop sized to its largest observed outline across the recording,
+so its scale bar stays fixed across time and visible size changes remain
+visible. `frame_crop=True` opts into fitting each still separately to its
+observed mask. By default, `clamp_to_frame=True` shifts edge crops inside
+the source image without resizing them or adding empty padding. The outline
+is drawn at its requested width after enlargement. With
+`crop_basis="own_cell"`, `fill_tile=True` enlarges that stable crop to its
+grid slot and recalibrates its bar. `tile_size_px=128` sets a compact square
+video tile when one unusually large mask would make the entire grid huge;
+it still shows each cell's full crop. Set `fill_tile=False` to retain unscaled
+source pixels and their padding in either grid.
+Cell names are drawn over the still tiles at the top left by default, like
+the video grid; `well_label_position="left"` restores an outside row strip.
+Use `exclude_unavailable_cycles=True` to omit black rows when no qualifying
+high-amplitude cycle can be chosen. The report still lists those identities,
+and the full-length video retains them.
+
+Both grids draw a scale bar by default: micrometres when pixel calibration
+is available and source pixels otherwise. Use `um_per_px=2.0` if the photon TIFF has lost its 2 micrometre
+per pixel metadata, `scale_bar_um=50` for a fixed length, or
+`scale_bar=False` to hide it. The automated chain passes its recording
+calibration through to both grids. No physical distance is guessed for an
+uncalibrated recording.
+
+Both grids outline each observed cell by default. Set `outline_colour` to a
+named colour or RGB triple, `outline_width_px` to a pixel width, and
+`outline_opacity` between zero and one. For a translucent mask instead, use
+`mask_style="fill"` and `mask_opacity=0.35` (or another fraction). Set
+`show_outline=False` for no overlay. A missing mask is never painted.
+
+Display denoising is off by default. Cell grids read the original registered
+frames, and enlargement uses nearest-neighbour sampling so source pixels
+are never blended. This also applies to the batch grid renderers; filtering
+must be requested explicitly with `--display-filter a104` there. Crop-centre
+smoothing steadies the viewing window only and does not smooth image pixels.
+
+For optional A104 display denoising, set
+`display_filter={"method": "a104"}`. It processes the complete source frames
+before moving-cell crops and caches a `DISPLAY_ONLY` TIFF beside the source.
+When the photon TIFF contains normalized values rather than camera counts,
+give the conversion in the same mapping. The native-frame handoff used
+`{"method": "a104", "counts_gain": 388, "counts_offset": 2039}`. The
+optional `cache_dir` key places the filtered display TIFF in a chosen folder.
+The renderer uses the A104 display range and purple lookup table unless explicitly
+overridden. Mask tracking, intensity traces, highest-amplitude-cycle selection,
+and period tests still read the original photon TIFF.
+
+For a direct export, call `visualisation.cell_image_grid.cell_image_grid` or
+`visualisation.cell_video_grid.cell_video_grid` with the original photon TIFF
+and the selected labels TIFF. `run_action("cell_image_grid", raw=..., labels=...,
+display_options={...})` and its `cell_video_grid` counterpart expose the same
+renderers through the action catalogue; use `crop_rectangle_px=(width, height)`
+there for an exact crop. Direct outputs follow the shared
+grid's `AI_Exports` save rules; automated outputs are linked from the run
+manifest and the shared display artefact ledger.
 
 # Files, provenance and replay
 

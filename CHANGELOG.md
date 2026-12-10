@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-10
+
+- Launch the branded PyMicroglia browser and desktop workbench. The
+  Branching Cell mark also appears in the trace and correction reviewers.
+- Use the Auto-Organotypic 0.11 series for the integrated workbench.
+- The 0.4.0 release shipped the accepted Motion correction sequence and
+  Circadian Workbench 0.15 support on its tracking branch. This release
+  includes that correction sequence and rhythm adapter alongside the new
+  workbench and the changes below.
+
 - Add the **LV200 red outline refiner** (`refine_motion(method="lv200_red")`):
   the reviewed_v4 U-Net trained on Jamie's corrected LV200 CD68-mCherry
   outlines, run on each frame after its slow background glow is removed, with a

@@ -32,7 +32,7 @@ dependencies = [
     # it, removing cosmic rays and the keyed artefact store all live there now,
     # and this package's own modules of those names are shims onto them. It is
     # floored rather than pinned because the two are developed together.
-    "Auto-Organotypic>=0.7.2,<0.8",
+    "Auto-Organotypic>=0.11,<0.12",
     "reprofig>=0.5.1",
     "numpy>=1.24",
     "tifffile>=2023.7",
@@ -66,7 +66,7 @@ kit     = ["analysis-kit>=0.1.0"]
 # The accepted trace-panel review pixels were frozen with Matplotlib 3.9.2.
 figure  = ["matplotlib==3.9.2", "analysis-kit>=0.1.0"]
 seg     = ["scikit-image>=0.21"]
-register = ["Auto-Organotypic[register]>=0.7.2,<0.8"]
+register = ["Auto-Organotypic[register]>=0.11,<0.12"]
 # The learned single-frame mask. Torch is the network; scikit-image is the
 # watershed that grows a seed into a cell. OpenCV is not listed and is not
 # required: `learned_mask.filters` falls back to SciPy without it, and the only
@@ -74,7 +74,7 @@ register = ["Auto-Organotypic[register]>=0.7.2,<0.8"]
 # matters -- it is a large wheel to make anybody take for a speed-up.
 mask    = ["torch>=2.0", "scikit-image>=0.21"]
 # Full-camera native-channel workflow, including its separate guarded process.
-native  = ["Auto-Organotypic[register,resources]>=0.7.2,<0.8", "torch>=2.0", "imageio-ffmpeg", "matplotlib==3.9.2", "analysis-kit>=0.1.0"]
+native  = ["Auto-Organotypic[register,resources]>=0.11,<0.12", "torch>=2.0", "imageio-ffmpeg", "matplotlib==3.9.2", "analysis-kit>=0.1.0"]
 video   = ["imageio-ffmpeg"]
 # Floored, not pinned to one release: the workbench is being developed
 # alongside this package. The moved adapter uses Circadian Workbench's public
@@ -93,7 +93,7 @@ rhythm  = ["circadian-workbench>=0.15,<0.16"]
 # is in this package's README, in Auto-Organotypic's, and in the message
 # ``scn_outline`` prints when the outline cannot resolve â€” and an extra that
 # stops existing turns all three into a warning nobody reads.
-scn     = ["Auto-Organotypic>=0.7.2,<0.8"]
+scn     = ["Auto-Organotypic>=0.11,<0.12"]
 # Starlette 1.x's TestClient needs httpx2; earlier releases use httpx.
 test    = ["pytest>=8.0", "httpx2>=2"]
 ui      = ["fastapi>=0.115", "uvicorn>=0.30"]
