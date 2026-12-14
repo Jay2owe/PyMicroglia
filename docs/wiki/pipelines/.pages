@@ -1,7 +1,7 @@
 nav:
   - Pipeline Index: README.md
   - Single-cell dLuc: dluc-single-cell.md
-  - Cry1-dLuc Photon: cry1-dluc-photon.md
+  - Four-channel photon imaging: photon-imaging.md
   - Rhythm discovery: rhythm_discovery.md
   - Method audit: method_audit.md
   - Measurement relationships: measurement_relationships.md

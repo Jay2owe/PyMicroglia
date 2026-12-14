@@ -14,7 +14,7 @@ def spatial(ax,data,*,style=None,**options):
     if under is not None:ax.imshow(under,extent=extent,interpolation='nearest')
     image=ax.imshow(data['array'],cmap=cmap,vmin=data['limits'][0],vmax=data['limits'][1],extent=extent,interpolation='nearest',
                     alpha=data['underlay_alpha'] if under is not None else None)
-    for segment in data.get('outlines',[]):ax.plot(segment[:,0],segment[:,1],color=colour('ink'))
+    for segment in data.get('outlines',[]):ax.plot(segment[:,0],segment[:,1],color=colour('dark'))
     if data.get('message'):ax.text(.5,.5,data['message'],ha='center',transform=ax.transAxes)
     ax.set(xlabel=f"X position ({data['unit']})",ylabel=f"Y position ({data['unit']})",aspect='equal')
     ax.figure.colorbar(image,ax=ax,label=data['label'])

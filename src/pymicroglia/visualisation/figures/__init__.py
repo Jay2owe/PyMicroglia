@@ -64,3 +64,9 @@ def view_availability(key,run,*,stem=None,item=None):
 
 def get_figure(key):
     return load()[key.replace("-", "_")]
+
+
+def figure_plans(run):
+    """Return the saved page names and settings available for this pipeline run."""
+    from ..._results import figure_plans as read_plans
+    return read_plans(run)

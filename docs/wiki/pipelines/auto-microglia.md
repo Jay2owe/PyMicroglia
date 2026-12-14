@@ -19,11 +19,11 @@ manifest = auto_microglia.run(
     r"C:\Recordings\MCG_04",
     experiment="MCG_04",
     instrument="lumicycle",
-    claim="find and track microglia in the Cry1-dLuc recordings",
+    claim="find and track microglia in the bioluminescence recordings",
 )
 ```
 
-The U-Net stage needs `pip install "PyMicroglia[mask]"` and either
+The U-Net stage needs `pip install "PyMicroglia[all]"` and either
 `PYMICROGLIA_MASK_WEIGHTS` or `mask_weights=` pointing at the chosen trained
 `model.pt`. The Motion engine itself is included in the PyMicroglia wheel.
 

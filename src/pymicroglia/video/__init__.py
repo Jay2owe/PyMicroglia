@@ -27,7 +27,7 @@ __all__ = [
     "stack_to_mp4",
     "red_only",
     "timestamped_composite",
-    "phase_green_red",
+    "three_channel_imaging",
     "tracked_cell_video",
 ]
 
@@ -233,7 +233,7 @@ def timestamped_composite(source, *, output_dir=None, output_name=None,
     )
 
 
-def phase_green_red(source, *, output_dir=None, output_name=None,
+def three_channel_imaging(source, *, output_dir=None, output_name=None,
                     overwrite: bool = False,
                     frame_interval_seconds: float = 30.0, fps: float = 10.0,
                     crf: int = 18, mask_smooth_sigma_px: float = 3.0,

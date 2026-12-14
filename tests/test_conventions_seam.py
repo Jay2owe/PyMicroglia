@@ -3,7 +3,7 @@
 Three things this package used to decide for itself now come from there: the
 baselines the trace panel detrends with (called by their own name, not through
 a re-export), the colour a panel's first trace is drawn in, and the lookup
-tables the phase-green-red movies are painted with. Outside a run that resolved
+tables the three-channel movies are painted with. Outside a run that resolved
 its conventions every answer is what it was; inside one, the registry's.
 """
 
@@ -57,7 +57,7 @@ def test_the_first_trace_colour_is_the_caller_s_then_the_registry_s_then_dluc(no
     assert trace_tables._default_colour("dluc") == "dluc"
 
 
-def test_the_phase_green_red_movies_read_the_registry_inside_a_run(tmp_path, monkeypatch, no_registry):
+def test_the_three_channel_imaging_movies_read_the_registry_inside_a_run(tmp_path, monkeypatch, no_registry):
     calls = []
 
     def save(source, **options):
@@ -67,22 +67,22 @@ def test_the_phase_green_red_movies_read_the_registry_inside_a_run(tmp_path, mon
     monkeypatch.setattr(video, "stack_to_video", save)
     source = tmp_path / "registered.tif"
 
-    outside = video.phase_green_red(source, output_dir=tmp_path)
+    outside = video.three_channel_imaging(source, output_dir=tmp_path)
     assert outside["luts_from"] == "explicit"
     assert [one["lut"] for one in calls] == ["green", "red", ("green", "red"), "green"]
 
     calls.clear()
     conventions.use(_registry({2: "green", 3: "red"}))
-    inside = video.phase_green_red(source, output_dir=tmp_path)
+    inside = video.three_channel_imaging(source, output_dir=tmp_path)
     assert inside["luts_from"] == "conventions"
     assert [one["lut"] for one in calls] == [None] * 4
     assert [one["channels"] for one in calls] == [2, 3, (2, 3), 2]
 
 
-def test_the_phase_green_red_run_declares_the_colours_its_name_promises(tmp_path):
-    from pymicroglia.pipelines import phase_green_red
+def test_the_three_channel_imaging_run_declares_the_colours_its_name_promises(tmp_path):
+    from pymicroglia.pipelines import three_channel_imaging
 
-    registry = phase_green_red._registry(tmp_path / "VID1_phase-green-red.tif")
+    registry = three_channel_imaging._registry(tmp_path / "VID1_three-channel.tif")
     assert registry.channels == (2, 3)
     assert registry.lut(2) == "green" and registry.lut(3) == "red"
     assert registry.trace_colour(2) != registry.trace_colour(3)

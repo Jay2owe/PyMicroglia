@@ -31,7 +31,7 @@ from `interpreter` and invoke it directly:
 ## Optional Dependencies
 
 ```powershell
-python -m pip install "PyMicroglia[kit,figure,seg,video,rhythm]"
+python -m pip install "PyMicroglia[all]"
 ```
 
 Re-run `doctor` afterwards. Do not install a missing optional feature unless the

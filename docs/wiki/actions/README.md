@@ -8,7 +8,7 @@ registry. Run `pymicroglia describe ACTION` for the live parameter reference.
 | Action | Purpose |
 |---|---|
 | `register` | Translation-only phase-correlation registration on a stable channel, applied to every channel. |
-| `register_three_channel` | Register phase/green/red organotypic recordings on the red neuronal channel. |
+| `register_three_channel` | Register multichannel recordings on the red neuronal channel. |
 | `export_registered_stack` | Export cropped registered raw channels without unmixing, normalisation, or rescaling. |
 | `remove_cosmic_rays` | Replace temporal spike, line, saturation, and bleed damage after registration. |
 | `unmix` | Subtract a scaled autofluorescence channel from the signal channel. |
@@ -25,9 +25,9 @@ registry. Run `pymicroglia describe ACTION` for the live parameter reference.
 | Action | Purpose |
 |---|---|
 | `dluc_single_cell` | Segment and trace single-cell dLuc, run controls and rhythm tests, and write review products. |
-| `cry1_dluc_photon` | Register multichannel Cry1-dLuc recordings and create photon-aware display products. |
+| `photon_imaging` | Register multichannel bioluminescence recordings and create photon-aware display products. |
 
-Two further pipelines, `bioluminescence` and `phase_green_red`, are available
+Two further pipelines, `bioluminescence` and `three_channel_imaging`, are available
 through `pymicroglia.pipelines`; see the [pipeline index](../pipelines/README.md).
 
 ## Figures and Review
@@ -50,7 +50,7 @@ through `pymicroglia.pipelines`; see the [pipeline index](../pipelines/README.md
 | `display_filter` | Produce a minimally filtered display copy while keeping background visible. |
 | `red_only_video` | Export registered red-only videos after per-frame autofluorescence unmixing. |
 | `composite_video` | Render timestamped red/green composite videos from registered stacks. |
-| `phase_green_red_video` | Render timestamped green/red movies from registered three-channel data. |
+| `three_channel_imaging_video` | Render timestamped green/red movies from registered three-channel data. |
 | `stack_to_mp4` | Render a TIFF stack as MP4 at a stated experimental time rate. |
 
 Display actions and videos are not measurement inputs. See

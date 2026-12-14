@@ -370,7 +370,7 @@ def read_conditions(path) -> dict[str, dict[str, str]]:
 
     PyFLASH derives the condition from the animal's name by stripping the
     digits off it — ``WT3`` becomes ``WT``. That works on names chosen for it
-    and not on a microscope's: ``VID52_B6_phase-green-red_timestack`` strips to
+    and not on a microscope's: ``VID52_B6_three-channel_timestack`` strips to
     ``VIDBphasegreenredtimestack``. So the mapping is written down instead, in
     the folder the recordings sit in, where a person can read and correct it.
 

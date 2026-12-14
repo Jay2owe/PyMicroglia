@@ -1158,7 +1158,7 @@
       "title": "Register Three Channel",
       "home": "auto/source and channels",
       "style": "operation",
-      "summary": "Register three-channel phase/green/red organotypic time-lapses on the red neuronal channel.",
+      "summary": "Register three-channel time-lapses on the red neuronal channel.",
       "requires_saved_pipeline": false
     },
     {
@@ -1313,9 +1313,9 @@
     },
     {
       "kind": "action",
-      "name": "phase_green_red_video",
+      "name": "three_channel_imaging_video",
       "view": "",
-      "title": "Phase Green Red Video",
+      "title": "Three Channel Imaging Video",
       "home": "auto/videos and figures",
       "style": "operation",
       "summary": "Render timestamped green/red videos from a registered three-channel organotypic time-lapse and audit which channel is which, leaving the scientific data unnormalised.",
@@ -1353,12 +1353,12 @@
     },
     {
       "kind": "action",
-      "name": "cry1_dluc_photon",
+      "name": "photon_imaging",
       "view": "",
-      "title": "Cry1 Dluc Photon",
+      "title": "Photon Imaging",
       "home": "auto/complete workflows",
       "style": "operation",
-      "summary": "Register four-channel Cry1-dLuc time-lapses on the bright-field channel and render photon-aware bioluminescence videos and quality-control figures, leaving the saved TIFF as raw transformed counts.",
+      "summary": "Register four-channel bioluminescence time-lapses on the bright-field channel and render photon-aware bioluminescence videos and quality-control figures, leaving the saved TIFF as raw transformed counts.",
       "requires_saved_pipeline": false
     },
     {
@@ -4035,9 +4035,9 @@
     },
     {
       "kind": "pipeline",
-      "name": "cry1_dluc_photon",
+      "name": "photon_imaging",
       "view": "",
-      "title": "Cry1 Dluc Photon",
+      "title": "Photon Imaging",
       "home": "auto/complete workflows",
       "style": "workflow",
       "summary": "",
@@ -4055,9 +4055,9 @@
     },
     {
       "kind": "pipeline",
-      "name": "phase_green_red",
+      "name": "three_channel_imaging",
       "view": "",
-      "title": "Phase Green Red",
+      "title": "Three Channel Imaging",
       "home": "auto/complete workflows",
       "style": "workflow",
       "summary": "",

@@ -53,12 +53,9 @@ release checks.
 pip install PyMicroglia
 ```
 
-Optional extras: `kit` (run records and house style), `figure`, `ui` (local browser
-workbench), `desktop` (native workbench window), `seg`, `register`
-(image registration), `video`,
-`rhythm`, `scn` (the automatic SCN outline, which lives in
-[Auto-Organotypic](https://pypi.org/project/Auto-Organotypic/)), `mask` (the
-learned single-frame mask), `states` (state models and clustering), `test`.
+The standard install includes figures, run records, the app and cell rhythm analysis.
+For learned masks, state modelling, OpenCV registration and movie encoding use
+`python -m pip install "PyMicroglia[all]"`. Trained weights are separate.
 
 ```powershell
 git clone https://github.com/Jay2owe/PyMicroglia.git
@@ -159,7 +156,7 @@ methods are available below the plots. Complete workflows have their own
 job selects its new run and opens the quick plots automatically.
 
 ```powershell
-python -m pip install "PyMicroglia[desktop,figure,kit]"
+python -m pip install PyMicroglia
 pymicroglia ui --motion-root "..\Motion"
 ```
 
@@ -265,7 +262,7 @@ online-only files by the gigabyte.
 ```python
 from pymicroglia import open_series
 
-stack = open_series("VID52_C1_phase-green-red_timestack.tif")
+stack = open_series("VID52_C1_three-channel_timestack.tif")
 stack.shape                  # (1018, 3, 1024, 1024) — no pixel decoded
 stack.meta.times_h[-1]       # 8.48, from the OME per-plane timestamps
 stack.frame(0, 2)            # one image
@@ -433,7 +430,7 @@ The accepted whole-SCN outline is also a named action, and it is the one whose
 algorithm is not in this package. Outlining a suprachiasmatic nucleus has
 nothing to do with microglia, so the roughly 6,200 lines that do it moved to
 **Auto-Organotypic** on 2026-08-23; `pymicroglia.scn_outline` is now a delegate, and
-the action needs `pip install "PyMicroglia[scn]"` to run. The interface below
+the standard installation includes this action. The interface below
 did not change.
 
 Its input can be a
@@ -519,7 +516,7 @@ in it is a measurement you can point at. It cannot be used on a still: the
 accepted seedless detector needs a 14 hour window to tell a cell from static, and
 a single frame, a short clip, or a cell that moves within the window has no such
 window to give it. `learned_mask` answers that one question — what is a cell in
-*this* picture — with a small U-net, and needs `pip install "PyMicroglia[mask]"`.
+*this* picture — with a small U-net, and needs `pip install "PyMicroglia[all]"`.
 
 ```python
 from pymicroglia.learned_mask import apply as masking
@@ -584,7 +581,7 @@ Install the U-Net extra and point to the trained weights first; no model file
 is silently bundled or selected:
 
 ```powershell
-pip install "PyMicroglia[mask]"
+pip install "PyMicroglia[all]"
 $env:PYMICROGLIA_MASK_WEIGHTS = "C:\Models\microglia\model.pt"
 ```
 
@@ -857,7 +854,7 @@ ranges to nine figures.
 Two findings worth knowing:
 
 - **There are two `dluc_purple` maps.** `tiff_stack_to_mp4.py` has five stops,
-  `cry1_dluc_photon_pipeline.py` has three. Merging them would repaint one set
+  `photon_imaging_pipeline.py` has three. Merging them would repaint one set
   of movies, so they are `dluc_purple` and `dluc_purple_photon`.
 - **There are two Otsu thresholds**, and both are right. Registration clips the
   histogram to the 1st–99.8th percentile so a cosmic ray cannot flatten it; the
@@ -953,7 +950,7 @@ PyMicroglia version reported by `pymicroglia doctor`.
 
 The assistant uses the app's existing actions, its on-screen controls and the chosen local agent's installed skills and file access. Like a toolbox, the app ships guidance and verified shortcuts; the assistant chooses which to use. It is not limited to UI clicks. Scientific defaults, confirmations, original inputs and captured task contexts still apply.
 
-Install `PyMicroglia[ui,ai]` in the Python environment that launches the app. Install and sign in to Claude Code or Codex to use that subscription; the helper setup itself needs no agent account or API key. The window adds its assistant when the optional dependency is installed; set `PYMICROGLIA_AI=0` to omit it.
+Install `PyMicroglia` in the Python environment that launches the app. Install and sign in to Claude Code or Codex to use that subscription; the helper setup itself needs no agent account or API key. The window adds its assistant when the optional dependency is installed; set `PYMICROGLIA_AI=0` to omit it.
 
 | Helper | Shipped setup | Default | User control |
 |---|---|---|---|

@@ -65,7 +65,7 @@ MODULE_NAMES: tuple[str, ...] = (
     "publication",
     "video",
     "pipelines.dluc_single_cell",
-    "pipelines.cry1_dluc_photon",
+    "pipelines.photon_imaging",
     # A seam: the module is here and its functions resolve, but the tracker
     # behind them is reached by a dotted name that does not, so its ``status``
     # is what says whether ``track`` is pending. See :func:`seam_status`.
@@ -456,7 +456,7 @@ CLAIM_TEMPLATES: dict[str, str] = {
     "unmix": "unmixed {source}'s signal channel from its autofluorescence",
     "red_only_video": "red-only video of {source}",
     "composite_video": "timestamped red/green composite video of {source}",
-    "phase_green_red_video": "timestamped green/red video of {source}",
+    "three_channel_imaging_video": "timestamped green/red video of {source}",
     "stack_to_mp4": "video of {source} at its stated experimental rate",
     "trace_panel": "trace panel drawn from {source}",
     "registration_figure": "checked the registration applied to {source}",
@@ -505,7 +505,7 @@ CLAIM_TEMPLATES["follow"] = "reviewed accepted cell identities from {source}"
 #: person who knows what is the one who started it. These refuse an empty claim
 #: at the front door, where a refusal costs nothing.
 #:
-#: ``bioluminescence`` and ``phase_green_red`` are pipelines rather than
+#: ``bioluminescence`` and ``three_channel_imaging`` are pipelines rather than
 #: registered actions; they record runs all the same, so they are listed here.
 NEEDS_A_CLAIM: frozenset[str] = frozenset({'rhythm_discovery', 'method_audit', 'measurement_relationships', 'behaviour_states', 'spatial_coordination', 'intervention_response',
     "states", "cluster",
@@ -523,9 +523,9 @@ NEEDS_A_CLAIM: frozenset[str] = frozenset({'rhythm_discovery', 'method_audit', '
     # A declared comparison is a hypothesis; the run was made to test it.
     "contrasts",
     "dluc_single_cell",
-    "cry1_dluc_photon",
+    "photon_imaging",
     "bioluminescence",
-    "phase_green_red",
+    "three_channel_imaging",
 })
 
 

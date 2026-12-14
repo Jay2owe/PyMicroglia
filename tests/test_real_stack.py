@@ -44,10 +44,9 @@ DEFAULT_EXPORT = DEFAULT_ROOT / "AI_Exports" / "VID52_B6_registered_30s"
 
 DEFAULTS = {
     "PYMICROGLIA_REAL_STACK":
-        DEFAULT_ROOT / "VID52_B6_phase-green-red_timestack.tif",
+        next(DEFAULT_ROOT.glob("VID52_B6_*_timestack.tif"), DEFAULT_ROOT / "VID52_B6_three-channel_timestack.tif"),
     "PYMICROGLIA_REAL_REGISTERED":
-        DEFAULT_EXPORT / ("VID52_B6_phase-green-red_timestack"
-                          "_registered_red_neuronal_translation.tif"),
+        next(DEFAULT_EXPORT.glob("VID52_B6_*_timestack_registered_red_neuronal_translation.tif"), DEFAULT_EXPORT / "VID52_B6_three-channel_timestack_registered_red_neuronal_translation.tif"),
     "PYMICROGLIA_REAL_SHIFTS": DEFAULT_EXPORT / "registration_shifts_and_qc.csv",
     "PYMICROGLIA_REAL_SUMMARY": DEFAULT_EXPORT / "registration_summary.csv",
 }

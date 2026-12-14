@@ -26,7 +26,7 @@ pymicroglia run dluc_single_cell `
 The complete optional feature set is recommended:
 
 ```powershell
-python -m pip install "PyMicroglia[kit,figure,seg,video,rhythm]"
+python -m pip install "PyMicroglia[all]"
 ```
 
 ## Stage Order
@@ -93,7 +93,7 @@ through, paired with the raw signal.
 It changes no number this run reports, and it runs after the measurement.
 Turning it on needs a deliberate decision for three reasons:
 
-- It needs `pip install "PyMicroglia[mask]"`.
+- It needs `pip install "PyMicroglia[all]"`.
 - It needs weights, named by `PYMICROGLIA_MASK_WEIGHTS` or
   `learned_mask_weights=`. None are shipped: weights are an experimental result
   with a provenance, and a stale copy inside an installed package outlives the

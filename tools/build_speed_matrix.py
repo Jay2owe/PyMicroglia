@@ -13,7 +13,7 @@ def add(name,*args):
         if current[index]==args[args.index('--label')+1]:raise ValueError('Pair needs distinct output labels')
         plan.append({'id':name.replace('-before','-after'),'args':current})
 add('remaining-core-before','tools/benchmark_core_actions.py','--label','extra-before','--baseline-ledger',
-    '--actions','automatic_scn_outline','publication_workbook','cell_image_grid','cell_video_grid','trace_panel','follow','cry1_dluc_photon','track')
+    '--actions','automatic_scn_outline','publication_workbook','cell_image_grid','cell_video_grid','trace_panel','follow','photon_imaging','track')
 add('dataset-before','tools/benchmark_dataset_actions.py','--label','dataset-before','--baseline-ledger')
 failed=['clock_face','cell_analysis_grid','all_cell_trace_grid','metric_rhythm_matrix',
         'second_verse','cd68_reporter_rhythm','period_method_audit','reporter_shape_timing',

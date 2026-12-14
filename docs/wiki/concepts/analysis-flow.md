@@ -69,7 +69,7 @@ with no time axis — and its output leaves the package: a mask paired with the
 raw signal, for the Motion project to track identities through. No trace,
 period, amplitude or cell count in a run is computed from it.
 
-It is opt-in because it needs `PyMicroglia[mask]`, needs weights that are an
+It is opt-in because it needs `PyMicroglia[all]`, needs weights that are an
 experimental result rather than something shipped, and carries a limit worth
 consenting to: the network counts in pixels, so a recording at a coarser pixel
 size loses a third to a half of its cells while still returning a mask that

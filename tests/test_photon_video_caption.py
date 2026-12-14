@@ -3,7 +3,7 @@ import numpy as np
 
 
 def test_all_photon_streams_preserve_pixels_below_caption_and_use_elapsed_time(tmp_path,monkeypatch):
-    from pymicroglia.pipelines import cry1_dluc_photon as pipeline
+    from pymicroglia.pipelines import photon_imaging as pipeline
     original=pipeline._annotate.stamp
     captions=[];streams=[]
     def checked_stamp(rgb,text,**options):

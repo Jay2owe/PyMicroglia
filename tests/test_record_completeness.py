@@ -108,7 +108,7 @@ VERSIONED = {
     "remove_cosmic_rays", "unmix", "background", "segment",
     "automatic_scn_outline", "export_roi",
     "extract_traces", "run_controls", "trace_panel", "red_only_video",
-    "composite_video", "stack_to_mp4", "dluc_single_cell", "cry1_dluc_photon",
+    "composite_video", "stack_to_mp4", "dluc_single_cell", "photon_imaging",
 }
 
 

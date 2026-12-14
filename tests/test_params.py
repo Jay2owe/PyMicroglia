@@ -5,6 +5,11 @@ from __future__ import annotations
 import pytest
 
 from conftest import PROTOCOL_FILES, WITH_METHOD_VERSION
+
+
+def _source(protocols, pattern):
+    source, = protocols.glob(pattern)
+    return source
 from pymicroglia import params
 
 
@@ -163,7 +168,7 @@ def test_nothing_is_imported_or_executed(fixtures, monkeypatch):
 @pytest.mark.parametrize("protocol", sorted(PROTOCOL_FILES))
 def test_every_protocol_reads(protocols, protocol):
     _, relatives = PROTOCOL_FILES[protocol]
-    block = params.harvest_many(protocols / rel for rel in relatives)
+    block = params.harvest_many(_source(protocols, rel) for rel in relatives)
     assert len(block) > 0, f"{protocol}: no parameters read"
     for constant, doc in zip(block.constants, block.params):
         assert doc.name and doc.type, f"{protocol}.{constant} came back malformed"
@@ -188,7 +193,7 @@ def test_caution_survives_from_the_real_engine(protocols):
 @pytest.mark.parametrize("protocol", sorted(PROTOCOL_FILES))
 def test_method_version_is_read_or_empty(protocols, protocol):
     _, relatives = PROTOCOL_FILES[protocol]
-    block = params.harvest_many(protocols / rel for rel in relatives)
+    block = params.harvest_many(_source(protocols, rel) for rel in relatives)
     if protocol in WITH_METHOD_VERSION:
         assert block.method_version, f"{protocol} declares METHOD_VERSION but none was read"
     else:
@@ -204,7 +209,7 @@ def test_almost_everything_is_documented(protocols):
     """
     total = documented = 0
     for _, relatives in PROTOCOL_FILES.values():
-        block = params.harvest_many(protocols / rel for rel in relatives)
+        block = params.harvest_many(_source(protocols, rel) for rel in relatives)
         total += len(block)
         documented += sum(1 for doc in block.params if doc.description)
     assert documented / total > 0.98, f"only {documented}/{total} parameters got prose"

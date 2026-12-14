@@ -57,7 +57,7 @@
     },
     {
       "name": "register_three_channel",
-      "summary": "Register three-channel phase/green/red organotypic time-lapses on the red neuronal channel.",
+      "summary": "Register three-channel time-lapses on the red neuronal channel.",
       "method": "registration.estimate_and_apply_three_channel",
       "mutates": true,
       "destructive": false,
@@ -91,15 +91,15 @@
         "max_residual_px": 1.0,
         "compression_level": 4,
         "fps": 10.0,
-        "python_engine": "phase_green_red_timelapse_pipeline.py",
+        "python_engine": "",
         "estimate_only": false,
         "reuse": true,
         "minimum_response": 0.2
       },
       "method_version": "2026-07-23-red-sequential-phase-v1",
       "source": [
-        "Analysis/phase_green_red_timelapse_pipeline.py",
-        "Analysis/phase_green_red_registration_analysis.ijm"
+        "Analysis/*timelapse_pipeline.py",
+        "Analysis/*green*registration_analysis.ijm"
       ]
     },
     {
@@ -906,9 +906,9 @@
       ]
     },
     {
-      "name": "phase_green_red_video",
+      "name": "three_channel_imaging_video",
       "summary": "Render timestamped green/red videos from a registered three-channel organotypic time-lapse and audit which channel is which, leaving the scientific data unnormalised.",
-      "method": "video.phase_green_red",
+      "method": "video.three_channel_imaging",
       "mutates": true,
       "destructive": false,
       "display_only": true,
@@ -979,7 +979,7 @@
       },
       "method_version": "",
       "source": [
-        "Analysis/phase_green_red_video_export.py"
+        "Analysis/*green*video_export.py"
       ]
     },
     {
@@ -1406,9 +1406,9 @@
       ]
     },
     {
-      "name": "cry1_dluc_photon",
-      "summary": "Register four-channel Cry1-dLuc time-lapses on the bright-field channel and render photon-aware bioluminescence videos and quality-control figures, leaving the saved TIFF as raw transformed counts.",
-      "method": "pipelines.cry1_dluc_photon.run",
+      "name": "photon_imaging",
+      "summary": "Register four-channel bioluminescence time-lapses on the bright-field channel and render photon-aware bioluminescence videos and quality-control figures, leaving the saved TIFF as raw transformed counts.",
+      "method": "pipelines.photon_imaging.run",
       "mutates": true,
       "destructive": false,
       "display_only": false,
@@ -1497,7 +1497,7 @@
       },
       "method_version": "2026-07-23-dluc-bf-sequential-photon-aware-purple-v2",
       "source": [
-        "Analysis/cry1_dluc_photon_pipeline.py"
+        "Analysis/*photon_pipeline.py"
       ]
     },
     {
@@ -1733,7 +1733,7 @@
       },
       "method_version": "2026-07-23-dluc-bf-sequential-photon-aware-purple-v2",
       "source": [
-        "Analysis/cry1_dluc_photon_pipeline.py"
+        "Analysis/*photon_pipeline.py"
       ]
     },
     {
@@ -1809,7 +1809,7 @@
       },
       "method_version": "2026-07-23-dluc-bf-sequential-photon-aware-purple-v2",
       "source": [
-        "Analysis/cry1_dluc_photon_pipeline.py"
+        "Analysis/*photon_pipeline.py"
       ]
     },
     {
@@ -41613,14 +41613,14 @@
     "composite_video.input_glob",
     "composite_video.time_label_band_height",
     "cosmic_ray_preview.output_formats",
-    "cry1_dluc_photon.claim",
-    "cry1_dluc_photon.compression_level",
-    "cry1_dluc_photon.crf",
-    "cry1_dluc_photon.font_directory",
-    "cry1_dluc_photon.font_regular",
-    "cry1_dluc_photon.fps",
-    "cry1_dluc_photon.legend_font_size",
-    "cry1_dluc_photon.reuse",
+    "photon_imaging.claim",
+    "photon_imaging.compression_level",
+    "photon_imaging.crf",
+    "photon_imaging.font_directory",
+    "photon_imaging.font_regular",
+    "photon_imaging.fps",
+    "photon_imaging.legend_font_size",
+    "photon_imaging.reuse",
     "display_filter.black_point_pct",
     "display_filter.compression_level",
     "display_filter.frame_interval_h",
@@ -41642,11 +41642,11 @@
     "extract_traces.channels",
     "extract_traces.reuse",
     "frames_figure.output_formats",
-    "phase_green_red_video.crf",
-    "phase_green_red_video.fps",
-    "phase_green_red_video.frame_interval_seconds",
-    "phase_green_red_video.green_display_percentiles",
-    "phase_green_red_video.red_display_percentiles",
+    "three_channel_imaging_video.crf",
+    "three_channel_imaging_video.fps",
+    "three_channel_imaging_video.frame_interval_seconds",
+    "three_channel_imaging_video.green_display_percentiles",
+    "three_channel_imaging_video.red_display_percentiles",
     "publication_workbook.output_path",
     "publication_workbook.overwrite",
     "publication_workbook.public_sources",

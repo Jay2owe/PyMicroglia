@@ -2,7 +2,7 @@
 # App map: pymicroglia
 
 ## Overview
-PyMicroglia is a lab analysis workbench for time-lapse recordings of microglia and SCN (suprachiasmatic nucleus) tissue slices, including bioluminescence (dLuc, Cry1-dLuc) and red/green fluorescence movies. It takes saved cell tracks, measures every cell in every frame, and lets a researcher look at one cell in context, test cell rhythms, review track events, compare conditions and export figures, videos and data. It is for research scientists working with these recordings. It opens as a desktop window (`pymicroglia ui`) or in a browser on the same computer (`pymicroglia serve`). Every analysis can also be run from the command line (`pymicroglia run ACTION key=value --claim "question"`).
+PyMicroglia is a lab analysis workbench for time-lapse recordings of microglia and SCN (suprachiasmatic nucleus) tissue slices, including bioluminescence (dLuc, bioluminescence) and red/green fluorescence movies. It takes saved cell tracks, measures every cell in every frame, and lets a researcher look at one cell in context, test cell rhythms, review track events, compare conditions and export figures, videos and data. It is for research scientists working with these recordings. It opens as a desktop window (`pymicroglia ui`) or in a browser on the same computer (`pymicroglia serve`). Every analysis can also be run from the command line (`pymicroglia run ACTION key=value --claim "question"`).
 
 ## Screens
 
@@ -59,7 +59,7 @@ Reached from the sidebar's **Rhythm audit**, or from **Audit this trace** on the
 - **Results:** a **Raw trace** panel, and a **Detrending and rhythm comparison** grid with Show input, Guides every (h), Guide offset (h), Time start and Time end. Clicking a result opens **Selected comparison**, which has **Use this setup**, "Components and spectral diagnostics" and "Recorded evidence and settings". Each panel's **Export** lists the saved files, **Reproduce in Python** and **Configure native audit figure**.
 
 ### Pipelines
-Sidebar → **Pipelines** ("Complete workflows"). It shows one card per complete workflow, each with **Set up →**: auto microglia, Full recordings: original Red and Green, dluc single cell, cry1 dluc photon, bioluminescence, phase green red, rhythm discovery, method audit, measurement relationships, behaviour states, spatial coordination and intervention response.
+Sidebar → **Pipelines** ("Complete workflows"). It shows one card per complete workflow, each with **Set up →**: auto microglia, Full recordings: original Red and Green, dluc single cell, photon imaging, bioluminescence, three channel imaging, rhythm discovery, method audit, measurement relationships, behaviour states, spatial coordination and intervention response.
 
 ### Results and export
 Sidebar → **Results and export**, or **Review saved files**. **Saved evidence** shows previews of the run's images and videos, each with **Open**. **Recent recorded analyses** shows up to 20 past runs, each with **Inspect →**.

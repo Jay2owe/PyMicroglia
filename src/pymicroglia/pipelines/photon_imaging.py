@@ -1,6 +1,6 @@
-"""Four-channel Cry1-dLuc: registered raw counts out, photon-aware movies beside.
+"""Four-channel bioluminescence: registered raw counts out, photon-aware movies beside.
 
-``cry1_dluc_photon_pipeline.py`` rebuilt on this package. Register every frame
+Register every frame
 against the one before it on the transmitted-light channel, apply the same
 translation and one common valid crop to all four channels, and write the result
 as **raw registered counts** — no photon filtering, no temporal averaging, no
@@ -13,11 +13,9 @@ an Anscombe transform; each of those is a good idea for looking at single
 photons arriving on a sensor and a bad idea for measuring them. So they are
 computed here, recorded as display-only, and never written back into the TIFF.
 
-The channel order was verified from the pixels and from the OME acquisition
-metadata rather than taken from the supplied order, which was wrong: C1 is the
-240-second bioluminescence exposure, C2 transmitted light, C3 the RFP neurons
-and C4 the GFP/autofluorescence. Believing the supplied order would have treated
-C4 fluorescence as bioluminescence.
+Use this preset only with bioluminescence on channel 1, transmitted light
+on channel 2, the red signal on channel 3 and the green signal on channel 4.
+Check the acquisition metadata before registration.
 
 Persistence is evidence, not proof. A feature that survives three- and
 five-frame averaging is not one-frame shot noise; it is not thereby a cell. The
@@ -47,14 +45,14 @@ from . import (PipelineResult, StageLog, append_runs_index,
 __all__ = ["METHOD_VERSION", "STAGES", "PIPELINE", "run", "photon_products"]
 
 METHOD_VERSION = "2026-07-23-dluc-bf-sequential-photon-aware-purple-v2"
-PIPELINE = "cry1_dluc_photon"
+PIPELINE = "photon_imaging"
 
 STAGES: tuple[str, ...] = ("register", "measure", "display")
 
 #: The physical channel order, verified from the file rather than assumed.
-CHANNEL_ROLES = ("C1 dLuc bioluminescence (240-second exposure)",
-                 "C2 bright field", "C3 RFP neurons",
-                 "C4 GFP/autofluorescence")
+CHANNEL_ROLES = ("C1 bioluminescence",
+                 "C2 bright field", "C3 red fluorescence",
+                 "C4 green fluorescence")
 DLUC, BRIGHTFIELD, NEURONS = 0, 1, 2
 #: Pixels trimmed from each side of the common valid field, on top of the
 #: largest cumulative shift.
@@ -332,7 +330,7 @@ def run(source=None, *, output_dir=None, output_name=None,
 
     started = time.time()
     if source is None:
-        raise ValueError("cry1_dluc_photon needs a source recording")
+        raise ValueError("photon_imaging needs a source recording")
 
     settings = {
         "brightfield_display_percentiles": list(brightfield_display_percentiles),
@@ -471,7 +469,7 @@ def run(source=None, *, output_dir=None, output_name=None,
         run_record.result = summary
 
     notes.render(folder.path / "REPORT.md",
-                 title="Cry1-dLuc photon-aware pipeline",
+                 title="bioluminescence photon-aware pipeline",
                  source_name=Path(source).name,
                  extra={"registered TIFF": "raw transformed counts, no photon "
                                            "filtering",

@@ -14,7 +14,7 @@ def pairs(ax,data,*,style=None,**options):
     for row in range(matrix.shape[0]):
         for column in range(matrix.shape[1]):
             value=matrix[row,column]
-            if np.isfinite(value):ax.text(column,row,f'{value:.1f}',ha='center',va='center',color=colour('white' if value<=.32 or value>=1.64 else 'ink'))
+            if np.isfinite(value):ax.text(column,row,f'{value:.1f}',ha='center',va='center',color=colour('white' if value<=.32 or value>=1.64 else 'dark'))
     ax.figure.colorbar(handle,ax=ax,label='Pair difference / shuffled mean',ticks=[0,1,2])
     return Drawn(data['table'],ax)
 

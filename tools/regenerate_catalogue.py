@@ -909,7 +909,7 @@ EXTRA_PARAMS["dluc_single_cell"] = _PIPELINE_RUN + [
                     "alone, which is right on a machine doing nothing else."},
 ]
 
-EXTRA_PARAMS["cry1_dluc_photon"] = _PIPELINE_RUN + [
+EXTRA_PARAMS["photon_imaging"] = _PIPELINE_RUN + [
     {"name": "videos", "type": "bool", "units": "-", "required": False,
      "default": True,
      "description": "Render the four photon-aware movies. Off stops after the "
@@ -1623,10 +1623,10 @@ ACTIONS: list[dict] = [
         "name": "register_three_channel",
         "method": "registration.estimate_and_apply_three_channel",
         "mutates": True,
-        "summary": "Register three-channel phase/green/red organotypic time-lapses on "
+        "summary": "Register three-channel time-lapses on "
                    "the red neuronal channel.",
-        "source": ["Analysis/phase_green_red_timelapse_pipeline.py",
-                   "Analysis/phase_green_red_registration_analysis.ijm"],
+        "source": ["Analysis/*timelapse_pipeline.py",
+                   "Analysis/*green*registration_analysis.ijm"],
     },
     {
         "name": "export_registered_stack",
@@ -1767,14 +1767,14 @@ ACTIONS: list[dict] = [
         "source": ["Analysis/microglia_timestamped_composite_video_export.py"],
     },
     {
-        "name": "phase_green_red_video",
-        "method": "video.phase_green_red",
+        "name": "three_channel_imaging_video",
+        "method": "video.three_channel_imaging",
         "mutates": True,
         "display_only": True,
         "summary": "Render timestamped green/red videos from a registered three-channel "
                    "organotypic time-lapse and audit which channel is which, leaving the "
                    "scientific data unnormalised.",
-        "source": ["Analysis/phase_green_red_video_export.py"],
+        "source": ["Analysis/*green*video_export.py"],
     },
     {
         "name": "stack_to_mp4",
@@ -1809,13 +1809,13 @@ ACTIONS: list[dict] = [
                    "Analysis/dLuc_single_cell_analysis/setup_environment.ps1"],
     },
     {
-        "name": "cry1_dluc_photon",
-        "method": "pipelines.cry1_dluc_photon.run",
+        "name": "photon_imaging",
+        "method": "pipelines.photon_imaging.run",
         "mutates": True,
-        "summary": "Register four-channel Cry1-dLuc time-lapses on the bright-field channel "
+        "summary": "Register four-channel bioluminescence time-lapses on the bright-field channel "
                    "and render photon-aware bioluminescence videos and quality-control "
                    "figures, leaving the saved TIFF as raw transformed counts.",
-        "source": ["Analysis/cry1_dluc_photon_pipeline.py"],
+        "source": ["Analysis/*photon_pipeline.py"],
     },
     {
         "name": "registration_figure",
@@ -1840,7 +1840,7 @@ ACTIONS: list[dict] = [
         "mutates": True,
         "summary": "Draw each channel's frame and intensity histogram side by side, so "
                    "a swapped or bleeding channel is visible before anything is measured.",
-        "source": ["Analysis/cry1_dluc_photon_pipeline.py"],
+        "source": ["Analysis/*photon_pipeline.py"],
     },
     {
         "name": "frames_figure",
@@ -1849,7 +1849,7 @@ ACTIONS: list[dict] = [
         "summary": "Draw the first, middle and last frame of every channel with its "
                    "timestamp, which catches a wrongly ordered hyperstack in three "
                    "plane reads.",
-        "source": ["Analysis/cry1_dluc_photon_pipeline.py"],
+        "source": ["Analysis/*photon_pipeline.py"],
     },
     {
         "name": "cell_overlay",
@@ -1890,7 +1890,12 @@ def build(protocols: Path) -> dict:
         vocabulary[row["name"]] = {k: v for k, v in row.items() if k != "default"}
 
     for entry in ACTIONS:
-        paths = [protocols / rel for rel in entry["source"]]
+        paths = []
+        for rel in entry["source"]:
+            matches = list(protocols.glob(rel))
+            if len(matches) != 1:
+                raise SystemExit(f"Expected one protocol matching {rel}, found {len(matches)}")
+            paths.append(matches[0])
         missing = [p for p in paths if not p.exists()]
         if missing:
             raise SystemExit(
@@ -1898,6 +1903,9 @@ def build(protocols: Path) -> dict:
                 "Pass --protocols to point at the folder these were copied from."
             )
         block = params.harvest_many(paths)
+        # A private engine filename is never executed by the public wrapper.
+        if entry["name"] == "register_three_channel":
+            DEFAULT_OVERRIDES.setdefault(entry["name"], {})["python_engine"] = ""
 
         dropped = DROPPED_PARAMS.get(entry["name"], set())
         overrides = DEFAULT_OVERRIDES.get(entry["name"], {})

@@ -1,6 +1,6 @@
 kind,name,view,title,home,style,summary,requires_saved_pipeline,route
 action,register,,Register,auto/source and channels,operation,"Register a time-lapse by translation-only phase correlation on a stable channel, applied to every channel at full resolution.",False,methods
-action,register_three_channel,,Register Three Channel,auto/source and channels,operation,Register three-channel phase/green/red organotypic time-lapses on the red neuronal channel.,False,methods
+action,register_three_channel,,Register Three Channel,auto/source and channels,operation,Register three-channel time-lapses on the red neuronal channel.,False,methods
 action,export_registered_stack,,Export Registered Stack,auto/source and channels,operation,"Export cropped registered raw two-channel stacks with no unmixing, normalisation or rescaling.",False,methods
 action,remove_cosmic_rays,,Remove Cosmic Rays,auto/source and channels,operation,"Replace cosmic-ray damage using one outlier rule asked of a pixel, of a line and of the bleed off a saturated pixel, after registration.",False,methods
 action,remove_static_background,,Remove Static Background,auto/source and channels,operation,"Remove the static background and shot noise for display only, preserving pulse amplitude at circadian periods.",False,methods
@@ -15,11 +15,11 @@ action,test_rhythm,,Test Rhythm,auto/source and channels,operation,"Period and c
 action,unmix,,Unmix,auto/source and channels,operation,"Linearly unmix a signal channel from a scaled autofluorescence channel, per frame, with one constant coefficient for the whole recording.",False,methods
 action,red_only_video,,Red Only Video,auto/videos and figures,operation,"Linearly unmix microglial mCherry from autofluorescence on every raw frame, apply the saved registration transform, and export registered two-channel stacks plus timestamped red-only videos.",False,methods
 action,composite_video,,Composite Video,auto/videos and figures,operation,"Render timestamped red/green microglia composite videos from registered two-channel stacks, correcting autofluorescence drift with a display-only endpoint gain curve.",False,methods
-action,phase_green_red_video,,Phase Green Red Video,auto/videos and figures,operation,"Render timestamped green/red videos from a registered three-channel organotypic time-lapse and audit which channel is which, leaving the scientific data unnormalised.",False,methods
+action,three_channel_imaging_video,,Three Channel Imaging Video,auto/videos and figures,operation,"Render timestamped green/red videos from a registered three-channel organotypic time-lapse and audit which channel is which, leaving the scientific data unnormalised.",False,methods
 action,stack_to_mp4,,Stack To Mp4,auto/videos and figures,operation,"Render a TIFF time-lapse stack as an MP4 at a stated number of experimental hours per second, through a named colour map.",False,methods
 action,trace_panel,,Trace Panel,auto/videos and figures,operation,"Draw a stack of time-trace panels from one or more trace CSVs, choosing which trace goes in which panel, merging several onto one panel, with independent control of colours, detrend, grey underlay, edge shading, time window, x ticks and vertical lines.",False,methods
 action,dluc_single_cell,,Dluc Single Cell,auto/complete workflows,operation,"Segment and trace single-cell dLuc bioluminescence from a registered time-lapse, with detrending, rhythmicity tests, instrumental controls, quality-control figures and publication videos.",False,methods
-action,cry1_dluc_photon,,Cry1 Dluc Photon,auto/complete workflows,operation,"Register four-channel Cry1-dLuc time-lapses on the bright-field channel and render photon-aware bioluminescence videos and quality-control figures, leaving the saved TIFF as raw transformed counts.",False,methods
+action,photon_imaging,,Photon Imaging,auto/complete workflows,operation,"Register four-channel bioluminescence time-lapses on the bright-field channel and render photon-aware bioluminescence videos and quality-control figures, leaving the saved TIFF as raw transformed counts.",False,methods
 action,registration_figure,,Registration Figure,auto/videos and figures,operation,"Draw the per-frame translation registration applied and the residual it left, from the stored shift table rather than from pixels.",False,methods
 action,cosmic_ray_preview,,Cosmic Ray Preview,auto/videos and figures,operation,"Draw one frame before and after cosmic-ray removal beside the replacement mask, choosing the frame that lost the most pixels.",False,methods
 action,channel_figure,,Channel Figure,auto/videos and figures,operation,"Draw each channel's frame and intensity histogram side by side, so a swapped or bleeding channel is visible before anything is measured.",False,methods
@@ -279,9 +279,9 @@ figure view,cell_trace_card,card,Original cell image and its measured traces,mic
 figure view,recording_barcode,barcode,Saved cell measurements across native frames,micro/cell_explorer,Matrices,Saved cell measurements across native frames,False,matrix
 pipeline,auto_microglia,,Auto Microglia,auto/complete workflows,workflow,,False,pipelines
 pipeline,dluc_single_cell,,Dluc Single Cell,auto/complete workflows,workflow,,False,pipelines
-pipeline,cry1_dluc_photon,,Cry1 Dluc Photon,auto/complete workflows,workflow,,False,pipelines
+pipeline,photon_imaging,,Photon Imaging,auto/complete workflows,workflow,,False,pipelines
 pipeline,bioluminescence,,Bioluminescence,auto/complete workflows,workflow,,False,pipelines
-pipeline,phase_green_red,,Phase Green Red,auto/complete workflows,workflow,,False,pipelines
+pipeline,three_channel_imaging,,Three Channel Imaging,auto/complete workflows,workflow,,False,pipelines
 pipeline,rhythm_discovery,,Rhythm Discovery,micro/rhythms,workflow,,False,pipelines
 pipeline,method_audit,,Method Audit,micro/methods,workflow,,False,pipelines
 pipeline,measurement_relationships,,Measurement Relationships,micro/relationships,workflow,,False,pipelines

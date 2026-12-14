@@ -346,7 +346,7 @@ def test_the_pipelines_available_are_exactly_the_ones_named_and_no_others():
     has.
     """
     assert set(pipelines.available()) == set(pipelines.PIPELINE_NAMES)
-    assert pipelines.PIPELINE_NAMES == ('auto_microglia', 'native_red_green', 'dluc_single_cell', 'cry1_dluc_photon', 'bioluminescence', 'phase_green_red', 'rhythm_discovery', 'method_audit', 'measurement_relationships', 'behaviour_states', 'spatial_coordination', 'intervention_response')
+    assert pipelines.PIPELINE_NAMES == ('auto_microglia', 'native_red_green', 'dluc_single_cell', 'photon_imaging', 'bioluminescence', 'three_channel_imaging', 'rhythm_discovery', 'method_audit', 'measurement_relationships', 'behaviour_states', 'spatial_coordination', 'intervention_response')
 
 def test_the_two_registered_protocols_are_no_longer_pending():
     """Gate 9: all thirteen registered protocols are backed.
@@ -362,7 +362,7 @@ def test_the_two_registered_protocols_are_no_longer_pending():
         answer = registry.seam_status(registry.REGISTRY.binds_to(name))
         assert answer is not None and answer[0] == 'pending', name
     assert registry.REGISTRY.binds_to('dluc_single_cell') == 'pipelines.dluc_single_cell.run'
-    assert registry.REGISTRY.binds_to('cry1_dluc_photon') == 'pipelines.cry1_dluc_photon.run'
+    assert registry.REGISTRY.binds_to('photon_imaging') == 'pipelines.photon_imaging.run'
 CRY1_REFERENCE = Path('reference-data') / 'cry1-photon'
 CRY1_SOURCE = CRY1_REFERENCE / 'MCG_05 - 1 - 26.tif'
 CRY1_ENGINE = CRY1_REFERENCE / 'engine'
@@ -373,7 +373,7 @@ def _csv_rows(path):
         return list(csv.DictReader(handle))
 
 def test_the_photon_pipeline_reproduces_its_engine(isolated):
-    """Gate 2 for ``cry1_dluc_photon``: the registered stack, pixel for pixel.
+    """Gate 2 for ``photon_imaging``: the registered stack, pixel for pixel.
 
     The smallest of the three reference recordings, chosen so this runs in about
     ten seconds and can stay in the ordinary suite rather than behind a flag.
@@ -386,8 +386,8 @@ def test_the_photon_pipeline_reproduces_its_engine(isolated):
     if not (CRY1_SOURCE.is_file() and CRY1_ENGINE.is_dir()):
         pytest.skip('the Cry1 photon reference recording is not on this machine')
     import tifffile
-    from pymicroglia.pipelines import cry1_dluc_photon
-    manifest = cry1_dluc_photon.run(CRY1_SOURCE, output_dir=isolated / 'cry1', if_exists='overwrite', videos=False)
+    from pymicroglia.pipelines import photon_imaging
+    manifest = photon_imaging.run(CRY1_SOURCE, output_dir=isolated / 'cry1', if_exists='overwrite', videos=False)
     mine = manifest['summary']
     theirs = read_document(CRY1_ENGINE / 'processing_manifest.json')
     for key in ('frames', 'crop_xyxy', 'output_shape', 'recorded_median_interval_seconds', 'registration_residual_median_px', 'registration_residual_p95_px', 'registration_residual_max_px'):
@@ -417,8 +417,8 @@ def test_the_registered_tiff_holds_raw_counts_and_says_so(isolated):
     """
     if not (CRY1_SOURCE.is_file() and CRY1_ENGINE.is_dir()):
         pytest.skip('the Cry1 photon reference recording is not on this machine')
-    from pymicroglia.pipelines import cry1_dluc_photon
-    manifest = cry1_dluc_photon.run(CRY1_SOURCE, output_dir=isolated / 'cry1', if_exists='overwrite', videos=False)
+    from pymicroglia.pipelines import photon_imaging
+    manifest = photon_imaging.run(CRY1_SOURCE, output_dir=isolated / 'cry1', if_exists='overwrite', videos=False)
     assert manifest['summary']['scientific_tiff_photon_filtering'] == 'none'
     assert manifest['summary']['display_only'] is True
     order = [entry['stage'] for entry in manifest['stages']]

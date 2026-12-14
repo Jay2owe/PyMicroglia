@@ -116,8 +116,8 @@ def quarantined_run_index(tmp_path_factory):
 #: because ``..._analysis.ijm`` gained ``DEFAULT_PYTHON_ENGINE`` after INDEX was
 #: last regenerated. The files are the truth; INDEX is one line stale.
 PROTOCOL_FILES: dict[str, tuple[int, tuple[str, ...]]] = {
-    "cry1_dluc_photon_pipeline": (22, (
-        "Analysis/cry1_dluc_photon_pipeline.py",
+    "photon_imaging_pipeline": (22, (
+        "Analysis/*photon_pipeline.py",
     )),
     "dLuc_single_cell_analysis": (52, (
         "Analysis/dLuc_single_cell_analysis/dluc_pipeline.py",
@@ -151,12 +151,12 @@ PROTOCOL_FILES: dict[str, tuple[int, tuple[str, ...]]] = {
     "microglia_timestamped_composite_video_export": (11, (
         "Analysis/microglia_timestamped_composite_video_export.py",
     )),
-    "phase_green_red_timelapse_pipeline": (8, (
-        "Analysis/phase_green_red_timelapse_pipeline.py",
-        "Analysis/phase_green_red_registration_analysis.ijm",
+    "three_channel_imaging_timelapse_pipeline": (8, (
+        "Analysis/*timelapse_pipeline.py",
+        "Analysis/*green*registration_analysis.ijm",
     )),
-    "phase_green_red_video_export": (22, (
-        "Analysis/phase_green_red_video_export.py",
+    "three_channel_imaging_video_export": (22, (
+        "Analysis/*green*video_export.py",
     )),
     "tiff_stack_to_mp4": (24, (
         "Analysis/tiff_stack_to_mp4.py",
@@ -171,12 +171,12 @@ PROTOCOL_FILES: dict[str, tuple[int, tuple[str, ...]]] = {
 #: Protocols whose engine declares a METHOD_VERSION. The other five do not, and
 #: the reader must return "" for them rather than raising.
 WITH_METHOD_VERSION = {
-    "cry1_dluc_photon_pipeline",
+    "photon_imaging_pipeline",
     "microglia_cosmic_ray_removal",
     "microglia_phase_correlation_registration",
     "microglia_raw_registered_stack_export",
     "microglia_red_only_video_export",
     "microglia_timestamped_composite_video_export",
-    "phase_green_red_timelapse_pipeline",
+    "three_channel_imaging_timelapse_pipeline",
     "tiff_stack_to_mp4",
 }

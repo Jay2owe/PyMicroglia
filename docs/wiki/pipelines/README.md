@@ -7,9 +7,9 @@ one manifest and review for the whole run.
 |---|---|---|
 | `auto_microglia` | Python pipeline | Auto-Organotypic registration and splitting, then U-Net masks, six Motion inputs, automatic frozen Motion tracking, configurable post-tracking eligibility, original-photon measurement, and outline review exports. |
 | `dluc_single_cell` | Registered action and Python pipeline | Single-cell segmentation, traces, decoys, instrumental controls, rhythm tests, figures, and videos. |
-| `cry1_dluc_photon` | Registered action and Python pipeline | Registration and photon-aware review products for multichannel Cry1-dLuc recordings. |
+| `photon_imaging` | Registered action and Python pipeline | Registration and photon-aware review products for multichannel bioluminescence recordings. |
 | `bioluminescence` | Python pipeline | General registration, cosmic-ray cleaning, optional segmentation and rhythm analysis, then display. |
-| `phase_green_red` | Python pipeline | Register phase/green/red organotypic data and branch to display-only movies. |
+| `three_channel_imaging` | Python pipeline | Register multichannel data and branch to display-only movies. |
 
 List the live pipeline modules, stages, and method versions:
 
@@ -25,9 +25,9 @@ Run a pipeline module directly:
 ```python
 from pymicroglia.pipelines import get
 
-pipeline = get("phase_green_red")
+pipeline = get("three_channel_imaging")
 manifest = pipeline.run(
-    r"C:\path\to\phase-green-red.ome.tif",
+    r"C:\path\to\three-channel.ome.tif",
     claim="register the organotypic recording and inspect channel dynamics",
 )
 ```

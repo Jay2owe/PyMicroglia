@@ -24,7 +24,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "pymicroglia"
 #: Module names of the loose engines. Importing any of them would make this
 #: package depend on a folder it must be able to live without.
 ENGINE_MODULES = {
-    "cry1_dluc_photon_pipeline",
+    "photon_imaging_pipeline",
     "dluc_pipeline",
     "microglia_bioluminescence_display",
     "microglia_cosmic_ray_removal",
@@ -33,8 +33,8 @@ ENGINE_MODULES = {
     "microglia_red_only_video_export",
     "microglia_static_background_removal",
     "microglia_timestamped_composite_video_export",
-    "phase_green_red_timelapse_pipeline",
-    "phase_green_red_video_export",
+    "three_channel_imaging_timelapse_pipeline",
+    "three_channel_imaging_video_export",
     "tiff_stack_to_mp4",
     "trace_panel_figure",
 }

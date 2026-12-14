@@ -8,7 +8,7 @@ the same column names and the same ``METHOD_VERSION``.
 So the comparison is against the engine's **stored output**, cell by cell, for
 every frame. No engine is executed: ``registration_shifts_and_qc.csv`` and
 ``registration_summary.csv`` were produced by
-``phase_green_red_timelapse_pipeline.py`` on this recording, and they are the
+``three_channel_imaging_timelapse_pipeline.py`` on this recording, and they are the
 reference. Nothing is spot-checked and nothing is compared with a tolerance —
 the engine writes fixed-precision text and so does this package, so the two
 files either match or they do not.

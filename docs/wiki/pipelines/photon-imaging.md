@@ -1,8 +1,8 @@
-# Cry1-dLuc Photon Pipeline
+# Register photon images and keep raw counts
 
 ## Summary
 
-`cry1_dluc_photon` registers a multichannel Cry1-dLuc time-lapse on transmitted
+`photon_imaging` registers a multichannel bioluminescence time-lapse on transmitted
 light and creates photon-aware videos and quality-control products.
 
 ## Scientific Boundary
@@ -11,21 +11,11 @@ The registered TIFF stores raw transformed counts and is the scientific output.
 Variance stabilization, display percentiles, legends, timestamps, and movies
 are display products and must not be used for quantitative measurement.
 
-## Command
-
-```powershell
-pymicroglia run cry1_dluc_photon `
-  source="C:\path\to\cry1-dluc.ome.tif" `
-  videos=True `
-  --claim "register the Cry1-dLuc recording and inspect photon dynamics"
-```
-
-The input must be a time/channel/y/x stack with at least three channels. The
-pipeline checks the expected channel order before processing.
+Check the channel order before running. Use time, channel, row and column axes with bioluminescence first, transmitted light second and the red signal third. The optional fourth channel is green. Registration uses the second channel.
 
 ## Main Parameters
 
-Use `pymicroglia describe cry1_dluc_photon` for the full live list.
+Use `pymicroglia describe photon_imaging` for the full live list.
 
 | Parameter | Default | Meaning |
 |---|---:|---|
@@ -49,10 +39,10 @@ Use `pymicroglia describe cry1_dluc_photon` for the full live list.
 ## Python
 
 ```python
-from pymicroglia.pipelines.cry1_dluc_photon import run
+from pymicroglia.pipelines.photon_imaging import run
 
 manifest = run(
-    r"C:\path\to\cry1-dluc.ome.tif",
+    r"C:\path\to\bioluminescence.ome.tif",
     videos=False,
     claim="produce a registered raw-count stack for quantitative review",
 )

@@ -1,6 +1,5 @@
 """The three-channel organotypic route: phase, green and red, registered once.
 
-``phase_green_red_timelapse_pipeline.py`` as a pipeline rather than a script.
 Register on the red neuronal channel — neurons hold still and microglia do not,
 which is the whole point since the microglia are what is being measured — apply
 the same transform to all three channels, and render the four movies that come
@@ -32,7 +31,7 @@ from . import (PipelineResult, StageLog, append_runs_index,
 __all__ = ["METHOD_VERSION", "STAGES", "PIPELINE", "run"]
 
 METHOD_VERSION = "2026-07-23-red-sequential-phase-v1"
-PIPELINE = "phase_green_red"
+PIPELINE = "three_channel_imaging"
 
 STAGES: tuple[str, ...] = ("register", "measure", "display")
 
@@ -133,7 +132,7 @@ def run(source, *, output_dir=None, output_name=None, overwrite: bool = False,
                 written = _conventions.write(registry, folder.path)
                 previous = _conventions.use(registry)
                 try:
-                    rendered = _video.phase_green_red(
+                    rendered = _video.three_channel_imaging(
                         outputs["registered"] or source, output_dir=folder.path,
                         frame_interval_seconds=frame_interval_seconds, fps=fps,
                         crf=crf,

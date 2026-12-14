@@ -25,7 +25,7 @@ def store_root(tmp_path, monkeypatch):
 
 @pytest.fixture
 def stack(tmp_path):
-    path = tmp_path / "raw" / "VID52_C1_phase-green-red_timestack.tif"
+    path = tmp_path / "raw" / "VID52_C1_three-channel_timestack.tif"
     fixtures.write_series(path, frames=8, channels=3, height=32, width=24)
     return path
 

@@ -40,9 +40,9 @@ from the person starting the run:
 - `run_controls`
 - `test_rhythm`
 - `dluc_single_cell`
-- `cry1_dluc_photon`
+- `photon_imaging`
 - `bioluminescence`
-- `phase_green_red`
+- `three_channel_imaging`
 
 ```powershell
 pymicroglia run test_rhythm `

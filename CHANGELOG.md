@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+Use the standard install for the app and figures, or install the all extra for larger engines. The four-channel photon workflow is now photon_imaging. The three-channel registration and video workflow is three_channel_imaging. Update imports, action names and scripts to use these names. See the illustrated plot guide for all 92 figure types.
+
 ## 0.5.2
 
 Open saved workflows from long Windows paths. The rhythm action now lists
@@ -166,9 +170,9 @@ Fit a cell trace with optional background subtraction and export its period.
 - Depend on `Auto-Organotypic>=0.7,<0.8`, and take that release's conventions
   registry as the one place a run's colours live. `auto_microglia` writes
   the chain's resolved `conventions.json` beside its own record and draws its
-  cell traces under it; `phase_green_red` declares the green and red its name
+  cell traces under it; `three_channel_imaging` declares the green and red its name
   promises to the registry, writes it in the run folder and draws its four
-  movies from it; `cry1_dluc_photon` keeps its hand-composed purple and
+  movies from it; `photon_imaging` keeps its hand-composed purple and
   records that it is explicit. The trace panel's first colour is the
   registry's inside a run and the house dLuc outside one, as before.
   `trace_tables.detrend` calls `auto_organotypic.baselines` by name and keeps

@@ -1,7 +1,7 @@
 # Start from accepted tracks
 
 Install optional learning, figure and video dependencies with
-`python -m pip install "PyMicroglia[states,figure,video]"`.
+`python -m pip install "PyMicroglia[all]"`.
 
 1. Inspect `pymicroglia describe measure` and prepare movie declarations in the
    established analysis configuration format.
