@@ -381,7 +381,7 @@ def run_cell_period_pipeline(
     without testing a cell against an instrumental control.
     """
     import numpy as np
-    import circadian_workbench as cw
+    from .workbench import cw
 
     if not hasattr(cw, "run_period_pipeline"):
         raise ImportError("Install a Circadian Workbench build with run_period_pipeline.")
