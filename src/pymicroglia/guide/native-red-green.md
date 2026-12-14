@@ -1,7 +1,7 @@
 # Full recordings: original Red and Green
 
 In **Pipelines**, select **Full recordings: original Red and Green**.
-Install the `native` extra for this optional workflow (`PyMicroglia[all]`).
+Install the full feature set for this optional workflow (`PyMicroglia[all]`).
 Supply the original Phase, Red and Green single-channel TIFFs, or reuse a
 verified full-camera registration manifest. Motion detects and tracks cells
 from registered Red minus Green, retaining all acquired frames. No U-Net mask
