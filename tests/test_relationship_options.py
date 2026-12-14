@@ -141,7 +141,8 @@ def test_design_runs_and_reuses_through_the_real_command_with_mixed_rhythm_setti
     data = _records.read(root)
     second_key, = set(data['invocations']) - {first_key}
     assert _records.invocation(root, second_key)['steps'][0]['result']['status']=='reused'
-    saved, = root.glob('science/relationship-design/*/*/.auto-organotypic/relationship_design.json')
+    from auto_organotypic.io import extended
+    saved, = Path(extended(root)).glob('science/relationship-design/*/*/.auto-organotypic/relationship_design.json')
     design = read_document(saved)
     assert design['requested_cell_pairs'] == 3 and (not design['scientific_evaluation'])
 

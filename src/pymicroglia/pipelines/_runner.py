@@ -96,6 +96,13 @@ class SavedResult:
             raise ValueError("saved artifact escapes its result directory")
         if not path.is_file() or file_hash(path) != ref.sha256:
             raise ValueError(f"saved artifact is missing or changed: {name}")
+        # Preserve the caller's ordinary Windows paths for short results.
+        # Keep the extended form only where removing it breaks file access.
+        original = self.root.resolve()
+        if original != root:
+            ordinary = original / path.relative_to(root)
+            if len(str(ordinary)) < 260 and ordinary.is_file():
+                return ordinary
         return path
 
 
