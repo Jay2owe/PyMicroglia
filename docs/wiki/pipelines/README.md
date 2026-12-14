@@ -50,6 +50,12 @@ manifest = pipeline.run(
 | `"error"` | Refuse when the target exists. |
 | `"skip"` | Return the existing manifest without recomputing. |
 
+## Example to inspect
+
+![Cell analysis grid with synthetic data](../plots/images/cell_analysis_grid.webp){ loading=lazy }
+
+**Cell analysis grid.** Use the cell grid to choose which measurements to investigate. [See the example and settings](../plots/cell-analysis-grid.md).
+
 ## See Also
 
 - [auto_microglia](auto-microglia.md)

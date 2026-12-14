@@ -118,6 +118,12 @@ misleading results:
   never a per-recording pass mark: only a comparison across the plate separates
   a filled well's own glow from the incubator.
 
+## Example to inspect
+
+![Frames figure with synthetic data](../plots/images/frames_figure.webp){ loading=lazy }
+
+**Frames figure.** Inspect the field of view at the start, middle and end of the recording. [See the example and settings](../plots/image-checks.md).
+
 ## See Also
 
 - [Single-cell dLuc pipeline](../pipelines/dluc-single-cell.md)

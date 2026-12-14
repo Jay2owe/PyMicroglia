@@ -17,3 +17,9 @@ Preparation precedes drawing. The shared ReproFig exporter saves images,
 plotted CSV data, supporting evidence and a folder ledger. Text, theme, formats,
 dimensions and source hashes are recorded. Display filters leave measurements
 unchanged.
+
+## Example to inspect
+
+![Cell grid with synthetic data](../plots/images/cell_grid.webp){ loading=lazy }
+
+**Cell grid.** Check outlines and labels at the size you plan to export. [See the example and settings](../plots/cell-grid.md).

@@ -74,3 +74,6 @@ extra:
       link: https://github.com/Jay2owe/PyMicroglia
     - icon: fontawesome/brands/python
       link: https://pypi.org/project/PyMicroglia/
+
+extra_css:
+  - figures.css

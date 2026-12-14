@@ -14,3 +14,9 @@ settings are separate. Reuse requires matching code and unmodified evidence.
 Open the generated `index.html` for linked outcomes, figures, and exclusions.
 Changing presentation reads the exact saved results; it does not silently rerun
 scientific calculations. Keep the shared ledgers with copied evidence.
+
+## Example to inspect
+
+![Saved method audit disagreement with synthetic data](../plots/images/audit_disagreement.webp){ loading=lazy }
+
+**Saved method audit disagreement.** Inspect cells where the methods disagree before choosing a method. [See the example and settings](../plots/audit-disagreement.md).

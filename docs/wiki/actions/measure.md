@@ -13,3 +13,9 @@ Movie tables retain identity and frame keys. Pooling retains recording origin.
 Windows summarize declared observations. Contrasts aggregate to the declared
 replication unit before calling Circadian Workbench. Input hashes and applied
 module settings travel with the run.
+
+## Example to inspect
+
+![Cell overlay with synthetic data](../plots/images/cell_overlay.webp){ loading=lazy }
+
+**Cell overlay.** Compare boundaries with the underlying image before summarising intensities. [See the example and settings](../plots/image-checks.md).

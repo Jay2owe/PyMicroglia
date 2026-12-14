@@ -1,5 +1,7 @@
 # Choose a plot
 
+[Plot the period of a single cell](../practice.md#visualisation) / [Understand the fit](../period-results.md).
+
 Select a figure to see its inputs, Python example, views and settings. The 92 measurement plots use [synthetic data](practice.md). To change a plot in the app, use [Edit plot](../app.md#adjust-and-export-a-plot).
 
 ## Check images and traces

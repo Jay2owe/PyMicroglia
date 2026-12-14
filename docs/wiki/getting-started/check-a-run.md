@@ -62,6 +62,12 @@ traces = recording.traces
 `Recording` reads result sidecars first and loads an artefact only when you ask
 for it. Pointing it at a results folder does not open the source pixels.
 
+## Example to inspect
+
+![Registration figure with synthetic data](../plots/images/registration_figure.webp){ loading=lazy }
+
+**Registration figure.** Compare alignment across frames before accepting cell movement as real. [See the example and settings](../plots/image-checks.md).
+
 ## Next
 
 - [Recording and Batch](../results/recording-and-batch.md)

@@ -1,5 +1,7 @@
 # API Reference
 
+[Estimate a cell period and inspect its fitted waves](practice.md) with the offline practice data.
+
 This page groups the public Python surface. Use the [action index](actions/README.md)
 when you want to run a named analysis operation from the command line.
 
@@ -124,7 +126,7 @@ manifest = pipeline.run(
 )
 ```
 
-Use `pymicroglia.pipelines.describe()` to list all four pipelines and their
+Use `pymicroglia.pipelines.describe()` to list the available pipelines and their
 stage order. See the [pipeline index](pipelines/README.md).
 
 ## Tracked-cell analysis

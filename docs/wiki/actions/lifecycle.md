@@ -13,3 +13,9 @@ plans without writing films. Source frame alignment is retained.
 Auto-Organotypic supplies display filtering and video encoding. Frame images
 are retained only with `keep_frames=True`. Films do not alter measurements,
 segmentation, ownership or event decisions.
+
+## Example to inspect
+
+![How cell tracks began, ended and divided with synthetic data](../plots/images/cell_lifecycle_events.webp){ loading=lazy }
+
+**How cell tracks began, ended and divided.** Check when cells enter and leave the recording. [See the example and settings](../plots/cell-lifecycle-events.md).

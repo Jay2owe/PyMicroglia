@@ -14,3 +14,9 @@ settings are separate. Reuse requires matching code and unmodified evidence.
 Open the generated `index.html` for linked outcomes, figures, and exclusions.
 Changing presentation reads the exact saved results; it does not silently rerun
 scientific calculations. Keep the shared ledgers with copied evidence.
+
+## Example to inspect
+
+![Cell states in original recording time with synthetic data](../plots/images/cell_state_timelines.webp){ loading=lazy }
+
+**Cell states in original recording time.** Follow one cell across time and compare its changes with neighbouring rows. Only interpret assignments if the state model passed validation. [See the example and settings](../plots/cell-state-timelines.md).

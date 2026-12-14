@@ -14,3 +14,9 @@ settings are separate. Reuse requires matching code and unmodified evidence.
 Open the generated `index.html` for linked outcomes, figures, and exclusions.
 Changing presentation reads the exact saved results; it does not silently rerun
 scientific calculations. Keep the shared ledgers with copied evidence.
+
+## Example to inspect
+
+![Intervention response overview with synthetic data](../plots/images/intervention_response_overview.webp){ loading=lazy }
+
+**Intervention response overview.** Compare the baseline with the response after the intervention. Check effects across independent samples. [See the example and settings](../plots/intervention-response-overview.md).

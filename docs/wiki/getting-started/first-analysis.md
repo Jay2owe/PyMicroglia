@@ -76,6 +76,12 @@ source recording
 
 Display smoothing branches after measurement and never feeds a reported number.
 
+## Example to inspect
+
+![Cell overlay with synthetic data](../plots/images/cell_overlay.webp){ loading=lazy }
+
+**Cell overlay.** Inspect the cell outlines before trusting the extracted measurements. [See the example and settings](../plots/image-checks.md).
+
 ## Next
 
 - [Check a run](check-a-run.md)

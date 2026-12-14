@@ -1,0 +1,6 @@
+/* Scientific exports often use dark labels on a transparent canvas. */
+.md-typeset img[src*="images/"], .md-typeset img[src$=".svg"] {
+  background-color: white;
+  max-width: 100%;
+  height: auto;
+}

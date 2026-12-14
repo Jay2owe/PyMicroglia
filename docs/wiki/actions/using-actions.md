@@ -1,5 +1,11 @@
 # Using Actions
 
+## Example to inspect
+
+![Original cell image and its measured traces with synthetic data](../plots/images/cell_trace_card.webp){ loading=lazy }
+
+**Original cell image and its measured traces.** Check one cell and its signal after running the measurement steps. [See the example and settings](../plots/cell-trace-card.md).
+
 ## Inspect Before Running
 
 ```powershell

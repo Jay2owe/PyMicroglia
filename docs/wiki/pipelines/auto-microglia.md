@@ -578,6 +578,12 @@ than warning about it. The tissue mask is cut the way every other stretch of thi
 package cuts it: the channel the bioluminescence is actually brightest inside,
 chosen by measuring it.
 
+## Example to inspect
+
+![Cell analysis grid with synthetic data](../plots/images/cell_analysis_grid.webp){ loading=lazy }
+
+**Cell analysis grid.** Check individual tracks and measurements before pooling the recording. [See the example and settings](../plots/cell-analysis-grid.md).
+
 ## See Also
 
 - [Pipelines](README.md)

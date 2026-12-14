@@ -11,3 +11,9 @@ Task-based guides cross several actions or result interfaces.
 More workflow pages can be added here as stable user routes emerge. Individual
 operations belong in [Actions](../actions/README.md); complete named analyses
 belong in [Pipelines](../pipelines/README.md).
+
+## Example to inspect
+
+![Cell image and measurement report card with synthetic data](../plots/images/cell_report_card.webp){ loading=lazy }
+
+**Cell image and measurement report card.** Check one cell in detail before changing settings across a recording. [See the example and settings](../plots/cell-report-card.md).

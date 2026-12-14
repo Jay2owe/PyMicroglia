@@ -13,3 +13,9 @@ tests. Holding out cells is not biological-sample validation.
 Install the `states` extra for learning dependencies. The `behaviour_states`
 workflow adds declared validation, observed profiles, original-time timelines,
 sample comparisons and a linked saved report.
+
+## Example to inspect
+
+![Support for a shared state vocabulary with synthetic data](../plots/images/state_support_summary.webp){ loading=lazy }
+
+**Support for a shared state vocabulary.** Check support for the proposed number of states before using state labels. [See the example and settings](../plots/state-support-summary.md).

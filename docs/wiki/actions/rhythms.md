@@ -22,3 +22,9 @@ daily question and recorded opt-in. Phase comparison needs supported compatible
 periods; converting to cycle fractions establishes no synchrony.
 Tissue period maps summarize contributing cells with occupancy-time-weighted
 averaging by default; they do not detect a rhythm at each pixel.
+
+## Example to inspect
+
+![Agreement between detected rhythms with synthetic data](../plots/images/rhythm_agreement.webp){ loading=lazy }
+
+**Agreement between detected rhythms.** Check whether the methods agree for the same cells. [See the example and settings](../plots/rhythm-agreement.md).

@@ -19,3 +19,9 @@ Choose **+ Add analysis**. Select **Measurements**, **Method** and **Detrending*
 ## Adjust and export a plot
 
 Choose **Edit plot** to change **Label size**, **Line width**, **Data colour** or the vertical limits. **Undo appearance** restores the previous display. Choose **Export figure**, then **Configure export**. Review the saved output in **Results and export**. Changing the axis range leaves measured values unchanged.
+
+## Example to inspect
+
+![Tracked with synthetic data](plots/images/tracked.webp){ loading=lazy }
+
+**Tracked.** Check whether a track stays on the same cell across frames. [See the example and settings](plots/image-checks.md).

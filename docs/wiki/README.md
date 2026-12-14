@@ -1,5 +1,7 @@
 # Analyse microglial recordings
 
+[Estimate a cell period and inspect its fitted waves](practice.md) with the offline practice data.
+
 [Install PyMicroglia](getting-started/installation.md) once, then choose how you want to work.
 
 ## Use the app

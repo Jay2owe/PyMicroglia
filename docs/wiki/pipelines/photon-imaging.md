@@ -28,6 +28,12 @@ Use `pymicroglia describe photon_imaging` for the full live list.
 | `if_exists` | `"version"` | Existing run-folder policy. |
 | `reuse` | `true` | Reuse an exact existing run or upstream result. |
 
+## Example to inspect
+
+![Trace panel with synthetic data](../plots/images/trace_panel.webp){ loading=lazy }
+
+**Trace panel.** Check the extracted signal for abrupt changes before estimating its period. [See the example and settings](../plots/image-checks.md).
+
 ## Outputs
 
 - Registered raw-count TIFF.

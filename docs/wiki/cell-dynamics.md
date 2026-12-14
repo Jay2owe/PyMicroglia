@@ -115,3 +115,9 @@ absent-mask caption.
 Default displays use original pixels without denoising, nearest-neighbour
 enlargement, and no motion trails. Refined masks are read exactly as saved;
 identity labels and persistence are never reassigned by any of these methods.
+
+## Example to inspect
+
+![How centroid displacement grows with elapsed time with synthetic data](plots/images/displacement_curves.webp){ loading=lazy }
+
+**How centroid displacement grows with elapsed time.** Compare how far cells move over increasing time intervals. [See the example and settings](plots/displacement-curves.md).

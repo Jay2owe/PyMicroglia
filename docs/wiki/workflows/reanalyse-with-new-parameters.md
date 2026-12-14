@@ -67,6 +67,12 @@ unaffected upstream artefacts remain available.
 one. Use it only when the old outputs are disposable; it makes visual and
 provenance comparison harder.
 
+## Example to inspect
+
+![Period-method audit with synthetic data](../plots/images/period_method_audit.webp){ loading=lazy }
+
+**Period-method audit.** Compare the results from different methods for the same input before replacing an earlier choice. [See the example and settings](../plots/period-method-audit.md).
+
 ## See Also
 
 - [Artefact store](../concepts/artefact-store.md)

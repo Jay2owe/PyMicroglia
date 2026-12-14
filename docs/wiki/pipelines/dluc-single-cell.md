@@ -141,6 +141,12 @@ print(manifest["folder"])
 print(manifest["review"])
 ```
 
+## Example to inspect
+
+![All measured cell traces with synthetic data](../plots/images/all_cell_trace_grid.webp){ loading=lazy }
+
+**All measured cell traces.** Look for traces with gaps or isolated bright frames before accepting a rhythm. [See the example and settings](../plots/all-cell-trace-grid.md).
+
 ## Review
 
 Open `REPORT.md` before using the results. It may ask you to confirm channel

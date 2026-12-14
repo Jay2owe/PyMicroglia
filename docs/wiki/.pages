@@ -1,15 +1,17 @@
 nav:
   - Home: README.md
-  - Use the app: app.md
-  - Write Python: api-reference.md
-  - Use the terminal: terminal.md
+  - Practice datasets: practice.md
+  - Using the application: app.md
+  - Using Python: api-reference.md
+  - Command line: terminal.md
   - Setup: getting-started
-  - Plot types: plots
+  - Plotting: plots
   - Concepts: concepts
-  - Actions: actions
+  - Function index: actions
   - Pipelines: pipelines
-  - Results: results
-  - Workflows: workflows
+  - Period results: period-results.md
+  - Objects and results: results
+  - Worked examples: workflows
   - Troubleshooting: troubleshooting
   - Glossary: glossary
   - ...

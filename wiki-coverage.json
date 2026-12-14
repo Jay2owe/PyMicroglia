@@ -1,0 +1,380 @@
+{
+  "actions/clustering.md": [
+    "image"
+  ],
+  "actions/figures.md": [
+    "image"
+  ],
+  "actions/lifecycle.md": [
+    "image"
+  ],
+  "actions/measure.md": [
+    "image"
+  ],
+  "actions/README.md": [],
+  "actions/rhythms.md": [
+    "image"
+  ],
+  "actions/states.md": [
+    "image"
+  ],
+  "actions/tracking.md": [
+    "image"
+  ],
+  "actions/using-actions.md": [
+    "image"
+  ],
+  "api-reference.md": [],
+  "app.md": [
+    "image"
+  ],
+  "cell-dynamics.md": [
+    "image"
+  ],
+  "concepts/analysis-flow.md": [
+    "image"
+  ],
+  "concepts/artefact-store.md": [],
+  "concepts/README.md": [],
+  "getting-started/check-a-run.md": [
+    "image"
+  ],
+  "getting-started/first-analysis.md": [
+    "image"
+  ],
+  "getting-started/installation.md": [],
+  "getting-started/README.md": [],
+  "glossary/README.md": [],
+  "period-results.md": [],
+  "pipelines/auto-microglia.md": [
+    "image"
+  ],
+  "pipelines/behaviour_states.md": [
+    "image"
+  ],
+  "pipelines/dluc-single-cell.md": [
+    "image"
+  ],
+  "pipelines/intervention_response.md": [
+    "image"
+  ],
+  "pipelines/measurement_relationships.md": [
+    "image"
+  ],
+  "pipelines/method_audit.md": [
+    "image"
+  ],
+  "pipelines/photon-imaging.md": [
+    "image"
+  ],
+  "pipelines/README.md": [
+    "image"
+  ],
+  "pipelines/rhythm_discovery.md": [
+    "image"
+  ],
+  "pipelines/spatial_coordination.md": [
+    "image"
+  ],
+  "plots/accepted-state-card.md": [
+    "image"
+  ],
+  "plots/active-span.md": [
+    "image"
+  ],
+  "plots/all-cell-trace-grid.md": [
+    "image"
+  ],
+  "plots/audit-decisions.md": [
+    "image"
+  ],
+  "plots/audit-disagreement.md": [
+    "image"
+  ],
+  "plots/audit-focused.md": [
+    "image"
+  ],
+  "plots/audit-performance.md": [
+    "image"
+  ],
+  "plots/audit-periods.md": [
+    "image"
+  ],
+  "plots/breakout-triggered-average.md": [
+    "image"
+  ],
+  "plots/breath-trace.md": [
+    "image"
+  ],
+  "plots/cd68-reporter-rhythm.md": [
+    "image"
+  ],
+  "plots/cell-analysis-grid.md": [
+    "image"
+  ],
+  "plots/cell-grid.md": [
+    "image"
+  ],
+  "plots/cell-group-comparison.md": [
+    "image"
+  ],
+  "plots/cell-lifecycle-events.md": [
+    "image"
+  ],
+  "plots/cell-lifecycle-summary.md": [
+    "image"
+  ],
+  "plots/cell-report-card.md": [
+    "image"
+  ],
+  "plots/cell-state-time-summaries.md": [
+    "image"
+  ],
+  "plots/cell-state-timelines.md": [
+    "image"
+  ],
+  "plots/cell-time-sculpture.md": [
+    "image"
+  ],
+  "plots/cell-trace-card.md": [
+    "image"
+  ],
+  "plots/cells-on-screen.md": [
+    "image"
+  ],
+  "plots/change-ledger.md": [
+    "image"
+  ],
+  "plots/clock-face.md": [
+    "image"
+  ],
+  "plots/conservation-ledger.md": [
+    "image"
+  ],
+  "plots/contact-ledger.md": [
+    "image"
+  ],
+  "plots/contrast-forest.md": [
+    "image"
+  ],
+  "plots/displacement-curves.md": [
+    "image"
+  ],
+  "plots/identity-trajectories.md": [
+    "image"
+  ],
+  "plots/image-checks.md": [
+    "image"
+  ],
+  "plots/independence-map.md": [
+    "image"
+  ],
+  "plots/intervention-cell-report.md": [
+    "image"
+  ],
+  "plots/intervention-response-overview.md": [
+    "image"
+  ],
+  "plots/intervention-response-patterns.md": [
+    "image"
+  ],
+  "plots/intervention-response-timing.md": [
+    "image"
+  ],
+  "plots/intervention-response-traces.md": [
+    "image"
+  ],
+  "plots/intervention-rhythm-changes.md": [
+    "image"
+  ],
+  "plots/intervention-sample-effects.md": [
+    "image"
+  ],
+  "plots/mask-change-map.md": [
+    "image"
+  ],
+  "plots/measurement-lag-profiles.md": [
+    "image"
+  ],
+  "plots/measurement-relationship-overview.md": [
+    "image"
+  ],
+  "plots/measurement-relationship-populations.md": [
+    "image"
+  ],
+  "plots/measurement-relationship-reports.md": [
+    "image"
+  ],
+  "plots/metric-rhythm-matrix.md": [
+    "image"
+  ],
+  "plots/negative-space.md": [
+    "image"
+  ],
+  "plots/neighbour-coordination.md": [
+    "image"
+  ],
+  "plots/null-channel-phase-test.md": [
+    "image"
+  ],
+  "plots/own-clock-composite.md": [
+    "image"
+  ],
+  "plots/patch-ledger.md": [
+    "image"
+  ],
+  "plots/period-method-audit.md": [
+    "image"
+  ],
+  "plots/phase-compass.md": [
+    "image"
+  ],
+  "plots/pixel-fate-flow.md": [
+    "image"
+  ],
+  "plots/practice.md": [],
+  "plots/predictability-clock.md": [
+    "image"
+  ],
+  "plots/radial-occupancy-rhythms.md": [
+    "image"
+  ],
+  "plots/README.md": [
+    "image"
+  ],
+  "plots/recording-barcode.md": [
+    "image"
+  ],
+  "plots/recurrence-wall.md": [
+    "image"
+  ],
+  "plots/regime-programmes.md": [
+    "image"
+  ],
+  "plots/regime-reporter-bridge.md": [
+    "image"
+  ],
+  "plots/regime-ribbon.md": [
+    "image"
+  ],
+  "plots/regime-transitions.md": [
+    "image"
+  ],
+  "plots/reporter-shape-timing.md": [
+    "image"
+  ],
+  "plots/rhythm-agreement.md": [
+    "image"
+  ],
+  "plots/rhythm-cell-report.md": [
+    "image"
+  ],
+  "plots/rhythm-group-comparison.md": [
+    "image"
+  ],
+  "plots/rhythm-pair-report.md": [
+    "image"
+  ],
+  "plots/rhythm-screen-summary.md": [
+    "image"
+  ],
+  "plots/rhythm-screen.md": [
+    "image"
+  ],
+  "plots/rhythm-strength.md": [
+    "image"
+  ],
+  "plots/rhythm-time-matrix.md": [
+    "image"
+  ],
+  "plots/rhythm-timing-matrices.md": [
+    "image"
+  ],
+  "plots/rhythm-trace-grid.md": [
+    "image"
+  ],
+  "plots/rhythmicity-above-noise.md": [
+    "image"
+  ],
+  "plots/second-verse.md": [
+    "image"
+  ],
+  "plots/sholl-kymograph.md": [
+    "image"
+  ],
+  "plots/spatial-coordination-connections.md": [
+    "image"
+  ],
+  "plots/spatial-coordination-overview.md": [
+    "image"
+  ],
+  "plots/spatial-coordination-pair-card.md": [
+    "image"
+  ],
+  "plots/spatial-coordination-samples.md": [
+    "image"
+  ],
+  "plots/spatial-rhythm-maps.md": [
+    "image"
+  ],
+  "plots/spatial-rhythm-progression.md": [
+    "image"
+  ],
+  "plots/stable-traits-versus-states.md": [
+    "image"
+  ],
+  "plots/state-histories.md": [
+    "image"
+  ],
+  "plots/state-profiles.md": [
+    "image"
+  ],
+  "plots/state-sample-comparisons.md": [
+    "image"
+  ],
+  "plots/state-support-summary.md": [
+    "image"
+  ],
+  "plots/step-size-distribution.md": [
+    "image"
+  ],
+  "plots/surveillance-not-translocation.md": [
+    "image"
+  ],
+  "plots/territory-anchoring.md": [
+    "image"
+  ],
+  "plots/tissue-coverage-gaps.md": [
+    "image"
+  ],
+  "plots/tissue-expansion-sequence.md": [
+    "image"
+  ],
+  "plots/tissue-tectonics.md": [
+    "image"
+  ],
+  "plots/tracking-tower.md": [
+    "image"
+  ],
+  "plots/upheaval-events.md": [
+    "image"
+  ],
+  "practice.md": [
+    "function",
+    "image"
+  ],
+  "README.md": [],
+  "results/README.md": [],
+  "results/recording-and-batch.md": [
+    "image"
+  ],
+  "terminal.md": [],
+  "troubleshooting/doctor.md": [],
+  "troubleshooting/README.md": [],
+  "workflows/README.md": [
+    "image"
+  ],
+  "workflows/reanalyse-with-new-parameters.md": [
+    "image"
+  ]
+}

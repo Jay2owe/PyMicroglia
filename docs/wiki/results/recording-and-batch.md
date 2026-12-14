@@ -80,6 +80,12 @@ display = Recording(
 Keeping the two views separate prevents a smoothed display array from being
 mistaken for measurement input.
 
+## Example to inspect
+
+![Cell grid with synthetic data](../plots/images/cell_grid.webp){ loading=lazy }
+
+**Cell grid.** Check a few individual cells before combining recordings. [See the example and settings](../plots/cell-grid.md).
+
 ## See Also
 
 - [API reference](../api-reference.md)

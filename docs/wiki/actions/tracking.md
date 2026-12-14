@@ -20,3 +20,9 @@ It does not write back into Motion or change identity numbers.
 outside boundaries over original photons. Their contrast, temporal/spatial
 smoothing, outline width, opacity, colours, timestamps and playback are display
 settings only.
+
+## Example to inspect
+
+![Centroid paths with independent measured encodings with synthetic data](../plots/images/identity_trajectories.webp){ loading=lazy }
+
+**Centroid paths with independent measured encodings.** Follow a single trajectory and look for sudden jumps between cells. [See the example and settings](../plots/identity-trajectories.md).
