@@ -26,12 +26,16 @@ def fingerprint(path):
 def write(path,frame):
     from ._screening import _json_value
     from auto_organotypic.io import replace_with_retry
-    from uuid import uuid4
+    from tempfile import NamedTemporaryFile
     target=Path(path).with_suffix('.csv');target.parent.mkdir(parents=True,exist_ok=True)
     contract={'schema_version':2,'columns':list(frame.columns),'dtypes':{c:str(frame[c].dtype) for c in frame},'cell_encoding':'JSON scalar or nested value'}
-    temporary=target.with_name('.'+target.name+'.'+uuid4().hex+'.partial')
+    # Preserve space for the parent directories on Windows. The temporary
+    # file needs a unique name in the destination folder for atomic replacement.
+    stream = NamedTemporaryFile(mode='w', encoding='utf-8', newline='',
+                                dir=target.parent, prefix='.', suffix='.partial', delete=False)
+    temporary = Path(stream.name)
     try:
-        with temporary.open('w',encoding='utf-8',newline='') as stream:
+        with stream:
             writer=csv.writer(stream);writer.writerow(frame.columns)
             for row in frame.itertuples(index=False,name=None):writer.writerow([json.dumps(_json_value(v),ensure_ascii=False,allow_nan=False,separators=(',',':'),sort_keys=True) for v in row])
         replace_with_retry(temporary,target)

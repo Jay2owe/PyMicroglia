@@ -324,6 +324,16 @@ def run_pipeline(recipe: PipelineRecipe, producers: Mapping[str, Producer], *,
     appearance = Settings(presentation)
     implementations = {step.producer: producers[step.producer].implementation() for step in order}
     output = Path(output).resolve()
+    # Each result adds two identifiers, a step name and the artefact ledger.
+    # Use Windows extended paths for deep roots, including network shares.
+    if os.name == "nt" and len(str(output)) >= 48:
+        value = str(output)
+        if value.startswith("\\\\?\\"):
+            pass
+        elif value.startswith("\\\\"):
+            output = Path("\\\\?\\UNC\\" + value[2:])
+        else:
+            output = Path("\\\\?\\" + value)
     invocation = uuid4().hex
     record_path = _records.path(output)
     results, entries = {}, []
