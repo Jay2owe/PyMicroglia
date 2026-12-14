@@ -159,8 +159,7 @@ methods are available below the plots. Complete workflows have their own
 job selects its new run and opens the quick plots automatically.
 
 ```powershell
-cd "C:\Users\Owner\UK Dementia Research Institute Dropbox\Brancaccio Lab\Jamie\Experiments\Microglia Project\PyMicroglia"
-python -m pip install -e ".[desktop,figure,kit]"
+python -m pip install "PyMicroglia[desktop,figure,kit]"
 pymicroglia ui --motion-root "..\Motion"
 ```
 
