@@ -367,3 +367,42 @@ def extract_traces(source, *, output_dir=None, output_name=None,
                   raw=np.array(raw_traces), processed=processed_array,
                   records=rows, upstream=upstream, artefacts=artefacts,
                   notes=notes)
+
+
+def run_cell_period_pipeline(
+    frames, mask, ring, *, hours, subtract_background=True,
+    method="fft_nlls", preset=None, period_range=(20, 28),
+    bin_minutes=None, detrend="auto", detrend_options=None,
+    normalize=None, normalize_options=None, output_csv=None,
+):
+    """Fit a single cell from time-ordered image planes and elapsed hours.
+
+    Subtract the local ring mean by default. The fit estimates a period,
+    without testing a cell against an instrumental control.
+    """
+    import numpy as np
+    import circadian_workbench as cw
+
+    if not hasattr(cw, "run_period_pipeline"):
+        raise ImportError("Install a Circadian Workbench build with run_period_pipeline.")
+    mask, ring = np.asarray(mask, bool), np.asarray(ring, bool)
+    if mask.ndim != 2 or mask.shape != ring.shape or not mask.any():
+        raise ValueError("Provide a nonempty cell mask and matching two-dimensional ring.")
+    if subtract_background and (not ring.any() or (mask & ring).any()):
+        raise ValueError("Background correction needs a nonempty ring outside the cell.")
+
+    def planes():
+        for frame in frames:
+            if np.shape(frame) != mask.shape:
+                raise ValueError("Frame and mask shapes must match.")
+            yield frame
+
+    raw, corrected = trace_of(planes(), mask, ring)
+    if len(hours) != len(raw):
+        raise ValueError("Provide one elapsed time in hours per frame.")
+    return cw.run_period_pipeline(
+        cw.trace(hours, corrected if subtract_background else raw),
+        method=method, preset=preset, period_range=period_range,
+        bin_minutes=bin_minutes, detrend=detrend, detrend_options=detrend_options,
+        normalize=normalize, normalize_options=normalize_options, output_csv=output_csv,
+    )

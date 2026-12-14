@@ -5,7 +5,7 @@
   "app": "PyMicroglia",
   "target": "PyMicroglia",
   "source_root": ".",
-  "source_hash": "ba8797788f8d3161f987150f54771af059323c504a16b0302858595a697da977",
+  "source_hash": "3d003b46a781cc367a33cbe24d0e345debb2c0c30cb1cb5820a2ff65f3c24471",
   "analysis": "Existing native registries and the shared bridge perform tasks. This reviewed read-only shortcut reduces workspace discovery calls while retaining live job managers, pinned context and specialist action boundaries.",
   "actions": [
     {
@@ -28,9 +28,9 @@
   "effort": null,
   "built": "2026-10-21T20:14:46Z",
   "artifacts": {
-    "actions.py": "c7094f2e8a48ca491e0829e4bdffec82ac39b38ebeaa1333b28bb0f35cb4aba8",
-    "test_actions.py": "c758ca0c31ab2d130fd09609b88c8bf7e2b7b25a45f1996ca9fccdacb38392b0",
-    "guide.md": "da8822ac3eddb40db685e51f328b25809e465287151a8af4416c173ad4d2921b",
-    "TEST.md": "4d437cf1f6fb936adb0304b0c33d171140a34e6478c02bddabf885addf497ebd"
+    "actions.py": "d3e6240ad4c0dcee84f8a9f1a7e31ad11a02d1cfc06a1086340982b294618913",
+    "test_actions.py": "fab05b024fb514a16aede7e8ba0334cea0dcc3d0b266441fb54143884a2d4310",
+    "guide.md": "0fa581b7e84e102bc8b11eda790f7a41855fd1cc34d01cdc797eb5df41d0e4c5",
+    "TEST.md": "377a3ce07985bd3a1bf97477ad1e42ab24991161584fc5c5adf0034fc5bb2910"
   }
 }

@@ -64,6 +64,8 @@ markdown_extensions:
       alternate_style: true
 
 exclude_docs: |
+  developer/
+  documentation-standard.md
   **/CONTEXT.md
 
 extra:

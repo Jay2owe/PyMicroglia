@@ -127,3 +127,25 @@ The **Extra measurements** picker and measurement **Stack / Overlay** selector
 also appear directly above the all-cell traces. They share their settings
 with the selected and nearby cells. These display controls are separate from
 the measurements selected for rhythm analysis.
+
+## Estimate a period from cell images
+
+Run this in a Python script or notebook. Omit `output_csv` to work in memory. Choose a new filename for each run.
+
+```python
+import pymicroglia as mg
+
+frames, cell, ring = mg.demo_data()
+fit = mg.run_cell_period_pipeline(
+    frames, cell, ring, hours=range(len(frames)),
+    subtract_background=True, method="fft_nlls",
+    detrend="linear", period_range=(20, 28),
+    output_csv="cell.csv",
+)
+print(fit.period_hours, fit.amplitude)
+df = fit.to_dataframe()
+```
+
+For each frame the pipeline subtracts the mean of the surrounding ring from the cell mean. It removes a straight-line trend and fits a cycle between 20 and 28 hours. Expect about 24 hours. The example has one frame per hour. For your own images pass the actual elapsed hours, one per frame.
+
+This example needs Circadian Workbench with run_period_pipeline. FFT-NLLS uses a frequency scan followed by a nonlinear least-squares fit. Add `normalize="zscore"` to express amplitude in standard deviations. Inspect `fit.processing_history` for preprocessing and `fit.model_detrend` for trend removal during fitting. A fitted period alone cannot establish rhythmicity. Use `rhythm.test_rhythm` with an instrumental control for that question.

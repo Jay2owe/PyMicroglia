@@ -23,6 +23,23 @@ transforms, masks, labels, traces — rather than a compressed copy of the pixel
 and a changed parameter misses the cache on its own. Keep the recipe, not the
 cooked dish.
 
+[Estimate a period from cell images](docs/wiki/api-reference.md#estimate-a-period-from-cell-images) in a Python script or notebook.
+
+## Practice with synthetic data
+
+Subtract a cell background in a Python script or a notebook code cell. This example runs offline and leaves your files unchanged.
+
+```python
+import pymicroglia as mg
+from pymicroglia.tracing import trace_of
+
+frames, cell, ring = mg.demo_data()
+raw, corrected = trace_of(frames, cell, ring)
+print(raw[0], corrected[0], corrected[12])
+```
+
+This two-day movie has 48 hourly frames. The cell mask selects a bright spot and the ring samples its background. The raw first value is 32. Subtracting the background of 7 gives 25, falling to 15 after 12 hours. Replace the frames and the two masks together when you use your own image sequence.
+
 ## Developer checks
 
 Run `python scripts/verify.py` for live catalogues and linked selection checks;

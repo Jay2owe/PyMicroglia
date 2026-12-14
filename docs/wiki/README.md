@@ -3,6 +3,9 @@
 This wiki is the long-form PyMicroglia reference. It explains how to inspect,
 run, review, and reproduce microglial bioluminescence time-lapse analyses.
 
+[Estimate a period from cell images](api-reference.md#estimate-a-period-from-cell-images) or
+[read results and export a CSV](api-reference.md).
+
 ## Start Here
 
 | Page | Purpose |
@@ -36,4 +39,3 @@ run, review, and reproduce microglial bioluminescence time-lapse analyses.
 | [Results](results/README.md) | Stored outputs, lazy access, and provenance. |
 | [Workflows](workflows/README.md) | Task-based guides. |
 | [Glossary](glossary/README.md) | Short definitions of package terms. |
-| [Developer docs](developer/README.md) | Maintainer guidance and documentation upkeep. |

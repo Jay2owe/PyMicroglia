@@ -591,3 +591,14 @@ class Batch:
                       else ", no conditions file")
         return (f"<Batch of {len(self.recordings)} recording(s){conditions}: "
                 f"{', '.join(self.stages) or 'nothing stored'}>")
+
+    def to_dataframe(self, stage=None):
+        """One row per recording, or all rows from a named stage."""
+        import pandas as pd
+        if stage is None:
+            return pd.DataFrame(self.summary)
+        return pd.DataFrame(self[stage])
+
+    def to_csv(self, path, stage=None, *, index=False, **options):
+        """Save the same table as to_dataframe without a synthetic row index."""
+        self.to_dataframe(stage).to_csv(path, index=index, **options)

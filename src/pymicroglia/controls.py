@@ -87,6 +87,16 @@ class DecoyResult:
     def admissible(self) -> list[dict[str, Any]]:
         return [row for row in self.records if row.get("admissible")]
 
+    def to_dataframe(self):
+        """One row per recorded decoy observation."""
+        import pandas as pd
+        from copy import deepcopy
+        return pd.DataFrame(deepcopy(self.records))
+
+    def to_csv(self, path, *, index=False, **options):
+        """Save the same table as to_dataframe without a synthetic row index."""
+        self.to_dataframe().to_csv(path, index=index, **options)
+
 
 # ------------------------------------------------------------------- decoys
 def free_tissue(labels, tissue, *, clearance: int = DECOY_CLEARANCE):

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+Fit a cell trace with optional background subtraction and export its period.
+
 ## Unreleased
 
 ## 0.5.0 - 2026-12-10
