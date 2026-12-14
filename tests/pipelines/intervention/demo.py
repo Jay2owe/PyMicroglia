@@ -213,7 +213,8 @@ def verify(output,cases=CASES):
             reopened=run_request(resolved,paths,target,presentation=presentation,only=['linked-results-index']);assert reopened.successful
             assert reopened.results['linked-results-index'].outcome.status=='reused'
             with tempfile.TemporaryDirectory(prefix='intervention-portable-') as temporary:
-                copied=Path(temporary)/'report';shutil.copytree(report.root,copied)
+                from auto_organotypic.io import extended
+                copied=Path(extended(temporary))/'report';shutil.copytree(report.root,copied)
                 assert build(copied,nav['inputs'],resolved.as_dict())==nav and validate_links(copied)==validate_links(report.root)
             if case=='responses':
                 display=deepcopy(presentation);display['overview']['rows_per_page']=8

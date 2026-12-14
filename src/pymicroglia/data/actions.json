@@ -739,6 +739,7 @@
         "times_h",
         "labels",
         "period_method",
+        "preset",
         "significance_method",
         "period_config",
         "bin_minutes",
@@ -760,6 +761,7 @@
         "times_h": null,
         "labels": null,
         "period_method": "lomb",
+        "preset": null,
         "significance_method": null,
         "period_config": null,
         "bin_minutes": 30,
@@ -39781,6 +39783,13 @@
       "units": "-",
       "required": false,
       "description": "Presentation."
+    },
+    {
+      "name": "preset",
+      "type": "str",
+      "units": "-",
+      "required": false,
+      "description": "FFT-NLLS settings preset. Use biodare2_compatible to request BioDare2-compatible fitting, or omit for the default."
     },
     {
       "name": "processing",

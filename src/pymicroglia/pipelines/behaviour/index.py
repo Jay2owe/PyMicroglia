@@ -251,7 +251,8 @@ def validate_links(output):
         def handle_starttag(self,tag,attrs):
             attrs=dict(attrs);self.links.extend(attrs[key] for key in ['href','src'] if key in attrs)
             if 'id' in attrs:self.ids.append(attrs['id'])
-    output=Path(output).resolve();parser=Links();parser.feed((output/'index.html').read_text(encoding='utf-8'))
+    from auto_organotypic.io import extended
+    output=Path(extended(output)).resolve();parser=Links();parser.feed((output/'index.html').read_text(encoding='utf-8'))
     if len(set(parser.ids))!=len(parser.ids):raise ValueError('Duplicate state navigation target')
     for value in parser.links:
         parsed=urlsplit(value)

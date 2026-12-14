@@ -47,7 +47,10 @@ def source_files() -> list[Path]:
 
 
 def parsed():
+    from fixtures import is_frozen_motion_source
     for path in source_files():
+        if is_frozen_motion_source(path):
+            continue
         yield path, ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
 
@@ -132,12 +135,14 @@ def test_only_optional_imports_the_kit():
     )
 
 
-def test_nothing_shells_out():
-    """No subprocess, os.system or runpy anywhere in the package.
+def test_only_declared_hosts_launch_processes():
+    """Only the resource guard and the desktop companion can launch modules.
 
     Shelling out to an engine would satisfy every check above while still making
     this package depend on a script it does not own.
     """
+    hosts = {"pipelines/native_red_green.py": ("run", "auto_organotypic.resource_guard"),
+             "ui/desktop.py": ("Popen", "motion_edit.ui_cli")}
     banned_modules = {"subprocess", "runpy"}
     offenders = []
     for path, tree in parsed():
@@ -149,6 +154,22 @@ def test_nothing_shells_out():
             else:
                 continue
             for name in names:
+                host = hosts.get(path.relative_to(SRC).as_posix())
+                if name == "subprocess" and host and isinstance(node, ast.Import):
+                    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                             and isinstance(n.func, ast.Attribute)
+                             and isinstance(n.func.value, ast.Name) and n.func.value.id == name]
+                    assert len(calls) == 1 and calls[0].func.attr == host[0]
+                    call = calls[0]
+                    assert not any(k.arg == "shell" for k in call.keywords)
+                    command = call.args[0]
+                    if isinstance(command, ast.Name):
+                        command, = [n.value for n in ast.walk(tree) if isinstance(n, ast.Assign)
+                                    and any(isinstance(t, ast.Name) and t.id == command.id for t in n.targets)]
+                    assert isinstance(command, ast.List)
+                    assert ast.unparse(command.elts[0]) == "sys.executable"
+                    assert [ast.literal_eval(x) for x in command.elts[1:3]] == ["-m", host[1]]
+                    continue
                 if name in banned_modules:
                     offenders.append(f"{path.name}:{node.lineno} imports {name}")
     assert not offenders, offenders

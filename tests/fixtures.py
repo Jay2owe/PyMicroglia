@@ -128,7 +128,8 @@ def write_series(path, *, frames: int = 8, channels: int = 3, height: int = 32,
                  plane_timestamps: bool = True,
                  data: np.ndarray | None = None) -> np.ndarray:
     """Write a synthetic OME-TIFF and return the array that went into it."""
-    target = Path(path)
+    from auto_organotypic.io import extended
+    target = Path(extended(path))
     target.parent.mkdir(parents=True, exist_ok=True)
     stack = synthetic_stack(frames, channels, height, width, seed=seed) \
         if data is None else np.asarray(data)
@@ -289,3 +290,17 @@ def tracked_movie(folder, *, frames: int = 48, height: int = 40,
         genotype, index=False, lineterminator="\n")
     written["side:genotype"] = genotype
     return written
+
+
+def is_frozen_motion_source(path):
+    """Recognise only byte-identical files in the bundled Motion archive."""
+    import hashlib
+    import json
+
+    engine = Path(__file__).resolve().parents[1] / "src/pymicroglia/tracking/data/motion_engine"
+    if not path.is_relative_to(engine):
+        return False
+    manifest = json.loads((engine / "source_hashes.json").read_bytes())
+    expected = manifest["files_sha256"][path.relative_to(engine).as_posix()]
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == expected, path
+    return True

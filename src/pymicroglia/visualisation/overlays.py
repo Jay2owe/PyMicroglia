@@ -22,6 +22,8 @@ candidates. The distinction is in the artefact and is drawn, never decided here.
 from __future__ import annotations
 
 from pathlib import Path
+
+from ..cell_display import DEFAULT_GREY
 from typing import Any, Mapping, Sequence
 
 from . import panels as _panels
@@ -45,7 +47,7 @@ def tracked_cell_image(source, *, labels, output_dir=None, output_name=None,
                        outline_opacity: float = 1.0,
                        outline_colours: Any = "accepted",
                        cell_filter: Any = None,
-                       filter_grey_colour: str = "#aaaaaa",
+                       filter_grey_colour: str = DEFAULT_GREY,
                        smooth_sigma_px: float = 1.6,
                        black_percentile: float = 20.0,
                        white_percentile: float = 99.5,

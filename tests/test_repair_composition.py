@@ -107,7 +107,7 @@ def test_canonical_and_frozen_patch_match():
     code=ast.get_source_segment(Path(r.__file__).read_text(),next(n for n in ast.parse(Path(r.__file__).read_text()).body
                  if isinstance(n,ast.FunctionDef) and n.name=='compose_identity_repairs'))
     assert code in canonical
-    engine=root/'PyMicroglia/src/pymicroglia/tracking/data/motion_engine'
+    engine=Path(__file__).resolve().parents[1]/'src/pymicroglia/tracking/data/motion_engine'
     original,patched=r.repaired_function((engine/'code/accepted_history.py').read_bytes().decode())
     assert 'field-derived alias and continuity repairs conflict' in original
     assert 'field-derived alias and continuity repairs conflict' not in patched

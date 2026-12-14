@@ -107,7 +107,9 @@ def _cli(*arguments):
 
 def _latest(output):
     from pymicroglia.pipelines._contracts import result_from_dict
-    from pymicroglia.pipelines._runner import SavedResult
+    from pymicroglia.pipelines._runner import SavedResult, _output_path
+
+    output = _output_path(output)
 
     from pymicroglia.pipelines import _records
     path = _records.path(output)
@@ -169,7 +171,8 @@ def verify(output):
     report = saved["audit-index"].root
     links = check_links(report)
     with tempfile.TemporaryDirectory(prefix="motion-audit-portable-") as temporary:
-        moved = Path(temporary) / "report"
+        from auto_organotypic.io import extended
+        moved = Path(extended(temporary)) / "report"
         shutil.copytree(report, moved)
         if check_links(moved) != links:
             raise ValueError("Moved report links changed")

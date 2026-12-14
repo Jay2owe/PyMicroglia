@@ -11,7 +11,10 @@ def document(path):
 
 def read_document(path, **kwargs):
     from auto_organotypic.workbench_records import unfold
-    return unfold(json.loads(document(path).read_text(encoding="utf-8"), **kwargs))
+    from auto_organotypic.io import extended
+    # Use the extended spelling before looking in the hidden workings folder.
+    target = document(extended(path))
+    return unfold(json.loads(target.read_text(encoding="utf-8"), **kwargs))
 
 
 def write_document(path, value):

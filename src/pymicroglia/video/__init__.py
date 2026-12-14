@@ -9,6 +9,8 @@ translates its established arguments into the single upstream
 from __future__ import annotations
 
 from pathlib import Path
+
+from ..cell_display import DEFAULT_GREY
 from typing import Any, Sequence
 
 from auto_organotypic import conventions as _conventions
@@ -39,7 +41,7 @@ def tracked_cell_video(source, *, labels, output_dir=None, output_name=None,
                        outline_opacity: float = 1.0,
                        outline_colours: Any = "accepted",
                        cell_filter: Any = None,
-                       filter_grey_colour: str = "#aaaaaa",
+                       filter_grey_colour: str = DEFAULT_GREY,
                        smooth_frames: int = 7,
                        smooth_sigma_px: float = 1.6,
                        black_percentile: float = 20.0,

@@ -164,7 +164,8 @@ def verify(output):
         assert saved['state-report-cards'].outcome.status=='skipped-empty'
     before={str(item.artifact(ref.name)):file_hash(item.artifact(ref.name)) for item in saved.values() for ref in item.outcome.artifacts}
     with tempfile.TemporaryDirectory(prefix='motion-state-report-') as temporary:
-        moved=Path(temporary)/'report';shutil.copytree(report.root,moved);links=validate_links(moved)
+        from auto_organotypic.io import extended
+        moved=Path(extended(temporary))/'report';shutil.copytree(report.root,moved);links=validate_links(moved)
     resolved,paths=resolve(output);appearance=read_document(output/'presentation.json')
     with ExitStack() as stack:
         def forbidden(*a,**k):raise AssertionError('Reopening a saved state report attempted scientific calculations')

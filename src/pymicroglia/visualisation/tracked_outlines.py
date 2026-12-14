@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+
+from ..cell_display import DEFAULT_GREY
 from typing import Sequence
 
 import numpy as np
@@ -37,7 +39,7 @@ def _palette(values: Sequence[Sequence[int]] | str) -> tuple[tuple[int, int, int
 def overlay(labels, *, width_px: int = 1, opacity: float = 1.0,
             colours: Sequence[Sequence[int]] | str = "accepted",
             frame_index: int | None = None, cell_filter=None,
-            filter_grey_colour="#aaaaaa") -> OutlineOverlay:
+            filter_grey_colour=DEFAULT_GREY) -> OutlineOverlay:
     """Resolve tracked labels into Auto-Organotypic's shared outline painter."""
     path = Path(labels)
     values = np.asarray(tifffile.imread(path))

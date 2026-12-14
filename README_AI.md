@@ -276,6 +276,13 @@ For each frame the pipeline subtracts the mean of the surrounding ring from the 
 
 This example needs Circadian Workbench with run_period_pipeline. FFT-NLLS uses a frequency scan followed by a nonlinear least-squares fit. Add `normalize="zscore"` to express amplitude in standard deviations. Inspect `fit.processing_history` for preprocessing and `fit.model_detrend` for trend removal during fitting. A fitted period alone cannot establish rhythmicity. Use `rhythm.test_rhythm` with an instrumental control for that question.
 
+
+### Use the BioDare2-compatible fit
+
+For the `test_rhythm` action, set `period_method="fft_nlls"` and
+`preset="biodare2_compatible"`. The preset controls how the curve is fitted.
+The separate significance test still needs your instrumental control.
+
 # Learn and replay cell states
 
 The `states` action learns a shared vocabulary of cell-frame measurements.

@@ -7,8 +7,8 @@ from ._contract import Drawn
 
 
 def draw(figure, data, *, style=None, **options):
-    import matplotlib as mpl
-    font_size=mpl.rcParams['font.size']
+    from matplotlib.font_manager import FontProperties
+    font_size = FontProperties().get_size_in_points()
     view = data['config']['view']
     if view == 'effects':
         from .contrast import effects

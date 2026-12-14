@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2
+
+Open saved workflows from long Windows paths. The rhythm action now lists
+the FFT-NLLS preset and requires Auto-Organotypic 0.11.3 or later in 0.11.
+
 ## 0.5.1
 
 Fit a cell trace with optional background subtraction and export its period.

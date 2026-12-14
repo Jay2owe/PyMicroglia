@@ -100,7 +100,8 @@ def verify(output):
         assert len(navigation['pairs'])==6 and len(navigation['cells'])==12
         before={str(item.artifact(ref.name)):file_hash(item.artifact(ref.name)) for item in saved.values() for ref in item.outcome.artifacts}
         with tempfile.TemporaryDirectory(prefix='spatial-demo-report-') as temporary:
-            target=Path(temporary)/'report';shutil.copytree(report.root,target);assert validate_links(target)==checked
+            from auto_organotypic.io import extended
+            target=Path(extended(temporary))/'report';shutil.copytree(report.root,target);assert validate_links(target)==checked
         resolved=resolve_request(parse([request])[0],source_run=source_identity(manifest.parent),tables=tables,input_hashes={key:file_hash(path) for key,path in paths.items()})
         with ExitStack() as stack:
             for owner,name in [(coordination_inputs,'prepare'),(coordination_simultaneous,'analyse'),(coordination_temporal_inputs,'adjusted_pair'),

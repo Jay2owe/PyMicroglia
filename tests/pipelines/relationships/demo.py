@@ -152,7 +152,8 @@ def verify(output):
     report = reopened.results["linked-results-index"]
     links = check_links(report.root)
     with tempfile.TemporaryDirectory(prefix="motion-relationships-portable-") as temporary:
-        moved = Path(temporary) / "report"; shutil.copytree(report.root, moved)
+        from auto_organotypic.io import extended
+        moved = Path(extended(temporary)) / "report"; shutil.copytree(report.root, moved)
         assert check_links(moved) == links
     navigation = read_document(report.artifact("navigation.json"))
     proof = {"biological_result": False, "command": command[2:], "execution": str(record),

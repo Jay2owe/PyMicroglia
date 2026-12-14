@@ -50,7 +50,8 @@ DISPLAY_COLUMNS = (*KEY_COLUMNS, "display_id", "method", "native_series", "nativ
 def file_hash(path: str | Path) -> str:
     from .._results import document
     from ._tables import fingerprint
-    path=Path(path)
+    from auto_organotypic.io import extended
+    path=Path(extended(path))
     return fingerprint(document(path) if path.suffix=='.json' else path)
 
 

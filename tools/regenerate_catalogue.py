@@ -440,6 +440,10 @@ EXTRA_PARAMS: dict[str, list[dict]] = {
                         "chi_square, ejtk, f, fft_nlls, jtk, lomb, mesa, "
                         "mfourfit, spectrum_resampling. The list is that "
                         "function's to grow, so read it rather than this line."},
+        {"name": "preset", "type": "str", "units": "-", "required": False,
+         "default": None,
+         "description": "FFT-NLLS settings preset. Use biodare2_compatible to request "
+                        "BioDare2-compatible fitting, or omit for the default."},
         {"name": "significance_method", "type": "str", "units": "-",
          "required": False, "default": None,
          "description": "Which statistical test, when it is separable from the "

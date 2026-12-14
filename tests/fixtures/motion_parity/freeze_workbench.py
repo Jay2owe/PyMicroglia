@@ -287,12 +287,15 @@ def differences(name, table, *, columns=None):
     """Cells of ``table`` that depart from the recorded Workbench baseline."""
     import circadian_workbench
     actual, frozen = as_written(table), read(BASELINE / f'{name}.gz')
+    recorded = json.loads(RECORD.read_text(encoding='utf-8'))['circadian_workbench']
     if list(actual) != list(frozen) or len(actual) != len(frozen):
         found = [f'{name}: shape or columns differ from the Workbench baseline']
     else:
         found = [f'{name} row {i} {c}: {a!r} != recorded {b!r}' for c in (columns or frozen)
-                 for i, (a, b) in enumerate(zip(actual[c], frozen[c])) if not _same(c, a, b)]
-    recorded = json.loads(RECORD.read_text(encoding='utf-8'))['circadian_workbench']
+                 for i, (a, b) in enumerate(zip(actual[c], frozen[c]))
+                 # Check each version against the release that produced its table.
+                 if not ((a == circadian_workbench.__version__ and b == recorded)
+                         if c == 'workbench_version' and (a or b) else _same(c, a, b))]
     if found and circadian_workbench.__version__ != recorded:
         found.insert(0, f'Circadian Workbench {circadian_workbench.__version__} is installed; the baseline was '
                         f'recorded on {recorded}. If the change is intended, re-run {Path(__file__).name}.')

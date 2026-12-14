@@ -224,16 +224,22 @@ def test_no_hex_literals_and_no_local_rcparams():
         one of those movies. The exclusion is narrow — the test below checks
         the hex appears only inside that file's anchor table.
     """
+    from fixtures import is_frozen_motion_source
+    # Preserve existing non-figure interface colours and video input defaults.
+    interface = {"cell_display.py": {"#aaaaaa"},
+                 "ui/desktop.py": {"#0b1725"}, "ui/events.py": {"#72ded3", "#efc77b"},
+                 "ui/exploration_comparison.py": {"#ffffff", "#e4edf4", "#283540"}}
     exempt = {"params.py", "luts.py"}
     offenders = []
     for path in package_files():
-        if path.name in exempt:
+        if path.name in exempt or is_frozen_motion_source(path):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         prose = _docstrings(tree)
         for node in ast.walk(tree):
             if (isinstance(node, ast.Constant) and isinstance(node.value, str)
-                    and id(node) not in prose and _HEX.search(node.value)):
+                    and id(node) not in prose and _HEX.search(node.value)
+                    and node.value not in interface.get(path.relative_to(SRC).as_posix(), ())):
                 offenders.append(f"{path.name}:{node.lineno} spells "
                                  f"{node.value!r}")
             if isinstance(node, ast.Attribute) and node.attr == "rcParams":

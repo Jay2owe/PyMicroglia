@@ -59,12 +59,22 @@ def _name(value: str) -> None:
         raise ValueError(f"unsafe pipeline step/producer name: {value!r}")
 
 
+def _output_path(folder):
+    """Keep long Windows paths usable when reopening a saved workflow."""
+    root = Path(folder).resolve()
+    if os.name == "nt" and len(str(root)) >= 48:
+        from auto_organotypic.io import extended
+        return Path(extended(root))
+    return root
+
+
 @dataclass(frozen=True)
 class SavedResult:
     root: Path
     outcome: StepResult
 
     def artifact(self, name: str) -> Path:
+        root = _output_path(self.root)
         matches = [ref for ref in self.outcome.artifacts if ref.name == name]
         if not matches and name.endswith('.json'):
             # Logical table names survive the move to CSV. A metadata document
@@ -73,16 +83,16 @@ class SavedResult:
             alternative = name[:-5] + '.csv'
             candidates = [ref for ref in self.outcome.artifacts if ref.name == alternative]
             matches = [ref for ref in candidates
-                       if (self.root / ref.path).resolve().is_relative_to(self.root.resolve())
-                       and schema(self.root / ref.path) is not None]
+                       if (root / ref.path).resolve().is_relative_to(root)
+                       and schema(root / ref.path) is not None]
         if len(matches) != 1:
             raise Unavailable(f"{self.outcome.step} has no unique saved artifact {name!r}")
         ref = matches[0]
-        path = (self.root / ref.path).resolve()
+        path = (root / ref.path).resolve()
         if path.suffix=='.json':
             from .._results import document
             path=document(path).resolve()
-        if not path.is_relative_to(self.root.resolve()):
+        if not path.is_relative_to(root):
             raise ValueError("saved artifact escapes its result directory")
         if not path.is_file() or file_hash(path) != ref.sha256:
             raise ValueError(f"saved artifact is missing or changed: {name}")
@@ -323,17 +333,7 @@ def run_pipeline(recipe: PipelineRecipe, producers: Mapping[str, Producer], *,
     settings = Settings(scientific_settings)
     appearance = Settings(presentation)
     implementations = {step.producer: producers[step.producer].implementation() for step in order}
-    output = Path(output).resolve()
-    # Each result adds two identifiers, a step name and the artefact ledger.
-    # Use Windows extended paths for deep roots, including network shares.
-    if os.name == "nt" and len(str(output)) >= 48:
-        value = str(output)
-        if value.startswith("\\\\?\\"):
-            pass
-        elif value.startswith("\\\\"):
-            output = Path("\\\\?\\UNC\\" + value[2:])
-        else:
-            output = Path("\\\\?\\" + value)
+    output = _output_path(output)
     invocation = uuid4().hex
     record_path = _records.path(output)
     results, entries = {}, []
