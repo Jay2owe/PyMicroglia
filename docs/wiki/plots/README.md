@@ -1,6 +1,26 @@
 # Choose a plot
 
-Select a figure to see its inputs, Python example, views and settings. All 92 examples use [synthetic data](practice.md). To change a plot in the app, use [Edit plot](../app.md#adjust-and-export-a-plot).
+Select a figure to see its inputs, Python example, views and settings. The 92 measurement plots use [synthetic data](practice.md). To change a plot in the app, use [Edit plot](../app.md#adjust-and-export-a-plot).
+
+## Check images and traces
+
+[![Check registration](images/registration_figure.webp){ width="220" loading=lazy }](image-checks.md#check-registration) [Check registration](image-checks.md#check-registration)
+
+[![Inspect bright events](images/cosmic_ray_preview.webp){ width="220" loading=lazy }](image-checks.md#inspect-bright-events) [Inspect bright events](image-checks.md#inspect-bright-events)
+
+[![Check channel intensities](images/channel_figure.webp){ width="220" loading=lazy }](image-checks.md#check-channel-intensities) [Check channel intensities](image-checks.md#check-channel-intensities)
+
+[![Compare the beginning, middle and end](images/frames_figure.webp){ width="220" loading=lazy }](image-checks.md#compare-the-beginning-middle-and-end) [Compare the beginning, middle and end](image-checks.md#compare-the-beginning-middle-and-end)
+
+[![Check cell boundaries](images/cell_overlay.webp){ width="220" loading=lazy }](image-checks.md#check-cell-boundaries) [Check cell boundaries](image-checks.md#check-cell-boundaries)
+
+[![Check a region of interest](images/roi_overlay.webp){ width="220" loading=lazy }](image-checks.md#check-a-region-of-interest) [Check a region of interest](image-checks.md#check-a-region-of-interest)
+
+[![Compare individual traces](images/trace_panel.webp){ width="220" loading=lazy }](image-checks.md#compare-individual-traces) [Compare individual traces](image-checks.md#compare-individual-traces)
+
+[![Inspect a tracked frame](images/tracked.webp){ width="220" loading=lazy }](image-checks.md#inspect-a-tracked-frame) [Inspect a tracked frame](image-checks.md#inspect-a-tracked-frame)
+
+[![Compare cell images by cycle](images/cells.webp){ width="220" loading=lazy }](image-checks.md#compare-cell-images-by-cycle) [Compare cell images by cycle](image-checks.md#compare-cell-images-by-cycle)
 
 ## Audit
 

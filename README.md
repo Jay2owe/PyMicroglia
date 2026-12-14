@@ -50,8 +50,10 @@ release checks.
 ## Install
 
 ```powershell
-pip install PyMicroglia
+python -m pip install PyMicroglia
 ```
+
+[Upgrade an existing environment and check compatibility](docs/wiki/getting-started/installation.md#upgrade-an-environment-that-includes-pymicroglia).
 
 The standard install includes figures, run records, the app and cell rhythm analysis.
 For learned masks, state modelling, OpenCV registration and movie encoding use
