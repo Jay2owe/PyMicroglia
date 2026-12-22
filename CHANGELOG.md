@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+Every rhythm setting now comes from Circadian Workbench. Pass any Workbench
+setting by name through `workbench_settings` (pipelines, controls and figures)
+or `workbench_config` (measure modules). The bin follows the recording's frame
+interval from its metadata. These defaults move, so fresh results change:
+
+| Setting | Was | Now (Workbench default) |
+|---|---|---|
+| Period search band | 2-48 h | 18-30 h |
+| Period methods | lomb, chi_square, f | lomb |
+| Rhythm alpha (periodogram) | 0.05 | 0.01 |
+| JTK periods | 4, 6, 8, 12, 16, 20, 24, 28, 32, 36, 48 h | 20, 24, 28 h |
+| JTK correction | none | bh |
+| Measure-module detrend (rhythms, coupling, recurrence) | asymmetric least squares | none |
+| Circadian band (rhythms, cycle repeatability) | 20-28 h | the period search band |
+| Folded-day bin (rhythms) | 1 h | Workbench's bin (the frame interval) |
+| Instrumental control Lomb band | 16-32 h (`run_controls`), 15-40 h with 800 periods (dLuc pipeline) | Workbench's band and grid |
+| Instrumental control rhythmic power | 0.5, set here | Auto-Organotypic's calibrated value |
+| Cell-grid recipe fit | FFT-NLLS on an asymmetric least squares detrend | Workbench's period method, no detrend |
+| Cell-grid recipe correction and cycles | none; 2 cycles | bh; 3 cycles |
+| Cell-grid FFT component test | on | off |
+
+The removed `ls_pmin`, `ls_pmax` and `ls_n` arguments are now Workbench
+settings: `period_min_hours` and `period_max_hours`; the period grid is Workbench's.
+
+To reproduce the old cell-grid figures, load the shipped recipe
+`pymicroglia/data/cell-period-recipe-legacy.json` (`LEGACY_CELL_PERIOD_RECIPE`):
+FFT-NLLS on an asymmetric least squares detrend, no correction, 2 cycles, with
+the component test. The component test now names what it needs (`fit_method`
+fft_nlls, one of the compatible detrends, `multiple_testing` none) when a
+recipe asks for it without them. Projects saved before this release keep the
+settings they stored.
+
 ## 0.6.0
 
 Use the standard install for the app and figures, or install the all extra for larger engines. The four-channel photon workflow is now photon_imaging. The three-channel registration and video workflow is three_channel_imaging. Update imports, action names and scripts to use these names. See the illustrated plot guide for all 92 figure types.
