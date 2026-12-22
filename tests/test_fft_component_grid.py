@@ -17,12 +17,11 @@ def test_default_grid_leaves_the_analysis_to_workbench():
     assert options['component_block_hours'] == 4.0
 
 
-def test_the_legacy_recipe_restores_the_component_test():
-    import json
-    from pymicroglia.visualisation.cell_period_recipe import (
-        LEGACY_CELL_PERIOD_RECIPE, resolve_cell_period_recipe)
-    saved = json.loads(LEGACY_CELL_PERIOD_RECIPE.read_text(encoding='utf-8'))
-    recipe = resolve_cell_period_recipe(LEGACY_CELL_PERIOD_RECIPE)
+def test_a_recipe_that_asks_for_the_component_test_gets_it():
+    from pymicroglia.visualisation.cell_period_recipe import resolve_cell_period_recipe
+    saved = {"fit_method": "fft_nlls", "detrend": "asymmetric_least_squares",
+             "multiple_testing": "none", "min_cycles": 2.0, "fft_component_test": True}
+    recipe = resolve_cell_period_recipe(saved)
     assert recipe == {**recipe, **saved}
     assert recipe['fft_component_test'] is True and recipe['fit_method'] == 'fft_nlls'
     assert recipe['detrend'] == 'asymmetric_least_squares' and recipe['min_cycles'] == 2.0

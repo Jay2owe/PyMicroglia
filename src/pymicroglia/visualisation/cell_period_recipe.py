@@ -21,13 +21,6 @@ DEFAULT_CELL_PERIOD_RECIPE: dict[str, Any] = {
     "component_seed": 20260923,
 }
 
-#: The recipe this package used before Circadian Workbench's defaults applied:
-#: FFT-NLLS on an asymmetric least-squares detrend, no multiple-testing
-#: correction, two cycles, and the FFT component test. Pass this path as
-#: ``period_recipe`` to select cells as before.
-LEGACY_CELL_PERIOD_RECIPE = Path(__file__).resolve().parents[1] / "data" / "cell-period-recipe-legacy.json"
-
-
 def resolve_cell_period_recipe(value: Mapping[str, Any] | str | Path | None
                                ) -> dict[str, Any]:
     """Resolve and validate the complete recipe used for a grid selection."""

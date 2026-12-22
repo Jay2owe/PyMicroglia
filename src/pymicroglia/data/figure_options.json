@@ -488,7 +488,7 @@
     "type": "mapping"
   },
   "fft_component_test": {
-    "description": "Run the FFT-NLLS component test for cell-grid rhythm calls (off by default). It needs fit_method fft_nlls, an asymmetric least-squares or robust linear detrend and multiple_testing none; cell-period-recipe-legacy.json is the recipe used before Circadian Workbench's defaults.",
+    "description": "Run the FFT-NLLS component test for cell-grid rhythm calls (off by default). It needs fit_method fft_nlls, an asymmetric least-squares or robust linear detrend and multiple_testing none.",
     "type": "bool"
   },
   "component_surrogates": {

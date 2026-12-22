@@ -7,8 +7,7 @@ from pymicroglia import workbench
 from pymicroglia.figure_tables.cell_grid import DEFAULT_PREPROCESSING
 from pymicroglia.figure_tables.cell_grid_inputs import process, recipe
 from pymicroglia.measure.modules.rhythms import DEFAULTS
-from pymicroglia.visualisation.cell_period_recipe import (
-    LEGACY_CELL_PERIOD_RECIPE, resolve_cell_period_recipe)
+from pymicroglia.visualisation.cell_period_recipe import resolve_cell_period_recipe
 
 WORKBENCH_DETREND = cw.call('normalize_config', config={}).data['period_detrend']
 
@@ -29,10 +28,10 @@ def test_chosen_baseline_matches_independent_reference_and_preserves_native_cloc
     assert result['asls_asymmetry'] == .01
 
 
-def test_defaults_are_workbench_and_the_legacy_recipe_restores_asls():
+def test_defaults_are_workbench_and_a_recipe_can_name_asls():
     assert DEFAULTS['detrend'] == DEFAULT_PREPROCESSING['detrend'] == WORKBENCH_DETREND
     assert 'detrend' not in resolve_cell_period_recipe(None)
-    assert resolve_cell_period_recipe(LEGACY_CELL_PERIOD_RECIPE)['detrend'] == 'asymmetric_least_squares'
+    assert resolve_cell_period_recipe({'detrend': 'asymmetric_least_squares'})['detrend'] == 'asymmetric_least_squares'
     assert resolve_cell_period_recipe({'detrend': 'robust_linear'})['detrend'] == 'robust_linear'
     assert workbench.detrend_settings({'detrend': 'none'})['detrend'] == 'none'
     assert workbench.detrend_settings({'detrend': 'robust_linear'})['detrend'] == 'robust_linear'

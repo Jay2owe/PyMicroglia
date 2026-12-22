@@ -2,7 +2,6 @@
 from __future__ import annotations
 import json
 import sys
-from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
@@ -23,7 +22,11 @@ def _frame():
     return pd.DataFrame([{'identity': identity, 'frame_index': i, 'hours': float(i), 'corrected_mean': float(value), 'area_px': float(10 + value), 'integrated_density': float(value * (10 + value))} for identity, multiplier in ((2, 1), (5, 8), (9, 1)) for i in range(8) for value in [multiplier * (1 + np.sin(2 * np.pi * i / 4))]])
 
 #: The FFT component test's recipe before Circadian Workbench's defaults.
-LEGACY = json.loads(Path(preparation.__file__).resolve().parents[1].joinpath('data', 'cell-period-recipe-legacy.json').read_text())
+#: The component-test recipe these fixtures were built for, stated in full.
+LEGACY = {"fit_method": "fft_nlls", "detrend": "asymmetric_least_squares",
+          "multiple_testing": "none", "min_cycles": 2.0, "period_config": {},
+          "fft_component_test": True, "component_surrogates": 199,
+          "component_block_hours": 4.0, "component_seed": 20260923}
 
 
 def _resolved(**overrides):

@@ -26,13 +26,13 @@ interval from its metadata. These defaults move, so fresh results change:
 The removed `ls_pmin`, `ls_pmax` and `ls_n` arguments are now Workbench
 settings: `period_min_hours` and `period_max_hours`; the period grid is Workbench's.
 
-To reproduce the old cell-grid figures, load the shipped recipe
-`pymicroglia/data/cell-period-recipe-legacy.json` (`LEGACY_CELL_PERIOD_RECIPE`):
-FFT-NLLS on an asymmetric least squares detrend, no correction, 2 cycles, with
-the component test. The component test now names what it needs (`fit_method`
-fft_nlls, one of the compatible detrends, `multiple_testing` none) when a
-recipe asks for it without them. Projects saved before this release keep the
-settings they stored.
+To reproduce earlier results, install the previous version
+(`pip install "pymicroglia==0.6.0"`). The old cell-grid recipe can still be
+asked for: `{"fit_method": "fft_nlls", "detrend": "asymmetric_least_squares",
+"multiple_testing": "none", "min_cycles": 2, "fft_component_test": true}`. The
+component test now names what it needs (`fit_method` fft_nlls, one of the
+compatible detrends, `multiple_testing` none) when a recipe asks for it without
+them. Projects saved before this release keep the settings they stored.
 
 The full test suite already had 68 failing tests before the port began; they
 are listed in [docs/workbench-port-test-baseline.md](docs/workbench-port-test-baseline.md)

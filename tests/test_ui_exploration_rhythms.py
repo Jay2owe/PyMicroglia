@@ -235,8 +235,7 @@ def rhythm_run(tmp_path):
     return tmp_path
 
 
-#: The component-test recipe this package used before Workbench's defaults
-#: (``cell-period-recipe-legacy.json``), with a small surrogate count.
+#: A component-test recipe stated in full, with a small surrogate count.
 LEGACY_COMPONENT = {"fit_method": "fft_nlls", "detrend": "asymmetric_least_squares",
                     "multiple_testing": "none", "min_cycles": 2.0,
                     "fft_component_test": True, "component_surrogates": 9}
