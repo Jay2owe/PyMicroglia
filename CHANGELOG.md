@@ -34,6 +34,10 @@ fft_nlls, one of the compatible detrends, `multiple_testing` none) when a
 recipe asks for it without them. Projects saved before this release keep the
 settings they stored.
 
+The full test suite already had 68 failing tests before the port began; they
+are listed in [docs/workbench-port-test-baseline.md](docs/workbench-port-test-baseline.md)
+so they are not read as port regressions.
+
 ## 0.6.0
 
 Use the standard install for the app and figures, or install the all extra for larger engines. The four-channel photon workflow is now photon_imaging. The three-channel registration and video workflow is three_channel_imaging. Update imports, action names and scripts to use these names. See the illustrated plot guide for all 92 figure types.
