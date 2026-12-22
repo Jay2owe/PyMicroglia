@@ -34,6 +34,34 @@ component test now names what it needs (`fit_method` fft_nlls, one of the
 compatible detrends, `multiple_testing` none) when a recipe asks for it without
 them. Projects saved before this release keep the settings they stored.
 
+Circadian Workbench 0.20.1 -> 0.26.1 also changes results by itself. The changes
+that reach this package's calls, each with the Workbench setting that restores the
+earlier result (pass it in `workbench_settings`):
+
+- Lomb-Scargle periods remove a straight-line trend first, BioDare2's rule
+  (`lomb_period_rule="workbench"`). This reaches every cell and region rhythm
+  test, the instrumental control and the grouped rhythm tables.
+- Chi-square periods follow zeitgebr: its fold, P degrees of freedom, a
+  Sidak-corrected line and no period when no peak crosses it
+  (`chi_square_period_rule="workbench"`).
+- F periodogram: phase-grouped folding, empty bins not counted, and a
+  Sidak-corrected line (no setting restores these fixes).
+- Classic JTK follows MetaCycle (`jtk_rule="workbench"`); eJTK searches every
+  rise-and-fall split (`ejtk_asymmetries="symmetric"`).
+- Rayleigh p is exact below 10 phases (`circular_rule="pycircstat2"`), which
+  reaches the phase summaries of small groups of cells.
+- FFT-NLLS (0.26.1) changes on recordings that pause: a step over 1.5 times the
+  usual one, so a single missing frame counts. This reaches the FFT-NLLS period
+  method and the old cell-grid recipe (`nlls_biodare_gap_rule="biodare"`).
+  Evenly spaced recordings are unchanged.
+- BioDare end points for `biodare_baseline` and `biodare_amp_baseline` continue a
+  straight line and a 12-hour forecast (no setting restores the earlier one).
+- Drift removal is named on every record (0.26.1): Workbench's methods text gains
+  "No drift removal was applied before period estimation." (or the method that
+  was), and Workbench result tables gain a `drift_removal` column. No number moves.
+
+Workbench's changelog has the evidence for each.
+
 The full test suite already had 68 failing tests before the port began; they
 are listed in [docs/workbench-port-test-baseline.md](docs/workbench-port-test-baseline.md)
 so they are not read as port regressions.
