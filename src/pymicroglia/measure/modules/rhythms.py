@@ -52,7 +52,8 @@ DEFAULTS = {
     **workbench.DETREND_DEFAULTS,
     # Display vocabulary for a continuous period result.  These boundaries do
     # not affect the test or its p-value; they only name the returned candidate.
-    "circadian_band_hours": [20.0, 28.0],
+    # Unset, they are the period search band (Circadian Workbench's unless chosen).
+    "circadian_band_hours": None,
     # Surrogate control. Slowly drifting noise passes a cosinor fit far more
     # often than a p-value suggests, so the package measures its own false
     # positive rate rather than assuming it. "ar1" builds surrogates with the
@@ -309,7 +310,8 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
     params["period_methods"] = configured_methods
     minimum_cycles = float(params["min_cycles_for_confident_period"])
     search_low, search_high = map(float, params["period_search_hours"])
-    circadian_low, circadian_high = map(float, params["circadian_band_hours"])
+    circadian_low, circadian_high = map(float, params["circadian_band_hours"]
+                                        or params["period_search_hours"])
     if not search_low < search_high:
         raise ValueError("period_search_hours needs a lower value than a higher value")
     if not circadian_low < circadian_high:

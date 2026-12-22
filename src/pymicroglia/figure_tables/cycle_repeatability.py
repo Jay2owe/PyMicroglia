@@ -17,7 +17,7 @@ def _as_bool(values: pd.Series) -> pd.Series:
     return values.astype(str).str.strip().str.lower().isin({'true', '1', 'yes'})
 
 def _period_class(period: pd.Series, params: dict) -> pd.Series:
-    low, high = map(float, params.get('circadian_band_hours', [20.0, 28.0]))
+    low, high = map(float, params.get('circadian_band_hours') or params['period_search_hours'])
     return pd.Series(np.select([period < low, period <= high, np.isfinite(period)], ['ultradian', 'circadian-like', 'infradian'], default='unknown'), index=period.index)
 
 def _primary_rows(fits: pd.DataFrame, params: dict) -> pd.DataFrame:

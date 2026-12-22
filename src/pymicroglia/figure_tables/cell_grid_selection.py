@@ -25,8 +25,14 @@ def _period_decisions(tiles, recipe: Mapping[str, Any], recording: str
         if (resolved["method"] != "fft_nlls" or
                 resolved["detrend"] not in workbench.FFT_COMPONENT_DETRENDS or
                 resolved["multiple_testing"] != "none"):
-            raise ValueError("FFT component testing needs fft_nlls, asymmetric least-squares or robust linear detrending "
-                             "and no multiple-testing correction")
+            from ..visualisation.cell_period_recipe import LEGACY_CELL_PERIOD_RECIPE
+            raise ValueError(
+                "the FFT component test needs fit_method 'fft_nlls', a detrend from "
+                + ", ".join(repr(name) for name in workbench.FFT_COMPONENT_DETRENDS)
+                + f" and multiple_testing 'none'; this recipe resolves to {resolved['method']!r}, "
+                f"{resolved['detrend']!r} and {resolved['multiple_testing']!r}. "
+                f"{LEGACY_CELL_PERIOD_RECIPE.name} is the recipe this package used before "
+                "Circadian Workbench's defaults")
         resolved["significance_method"] = "fft_component"
         resolved["params"] = {
             **resolved["params"], "primary_rhythm_test": "fft_component",

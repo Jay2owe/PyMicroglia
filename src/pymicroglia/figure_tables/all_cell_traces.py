@@ -133,6 +133,7 @@ def trace_data(frame: pd.DataFrame, metrics: list[str], identities: list[int], r
                             block_hours=component_block_hours, alpha=resolved['rhythmic_alpha'],
                             period_min_hours=resolved['period_min_hours'],
                             period_max_hours=resolved['period_max_hours'],
+                            min_cycles=resolved['min_cycles'],
                         )
                         tested_components = [row for row in results if row['status'] == 'ok'
                                              and row['empirical_p_uncorrected'] is not None

@@ -7,22 +7,25 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from ..measure.signal import DEFAULT_REPORTER_METRIC
-from ..baseline_defaults import DEFAULT_DETREND_METHOD
 
 
 # The all-cell trace grid and the tracked-cell image/video selectors use this
 # same recipe. A caller can save an override as JSON and pass its path to each.
+# The fit, detrend and testing settings are Circadian Workbench's unless the
+# recipe names them; the FFT component test runs only when asked for.
 DEFAULT_CELL_PERIOD_RECIPE: dict[str, Any] = {
-    "fit_method": "fft_nlls",
-    "detrend": DEFAULT_DETREND_METHOD,
-    "multiple_testing": "none",
-    "min_cycles": 2.0,
-    "period_config": {},  # Use the installed Workbench estimator defaults.
-    "fft_component_test": True,
+    "period_config": {},
+    "fft_component_test": False,
     "component_surrogates": 199,
     "component_block_hours": 4.0,
     "component_seed": 20260923,
 }
+
+#: The recipe this package used before Circadian Workbench's defaults applied:
+#: FFT-NLLS on an asymmetric least-squares detrend, no multiple-testing
+#: correction, two cycles, and the FFT component test. Pass this path as
+#: ``period_recipe`` to select cells as before.
+LEGACY_CELL_PERIOD_RECIPE = Path(__file__).resolve().parents[1] / "data" / "cell-period-recipe-legacy.json"
 
 
 def resolve_cell_period_recipe(value: Mapping[str, Any] | str | Path | None

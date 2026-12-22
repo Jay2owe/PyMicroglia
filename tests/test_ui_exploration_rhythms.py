@@ -235,18 +235,25 @@ def rhythm_run(tmp_path):
     return tmp_path
 
 
-def test_native_analysis_uses_accepted_recipe_and_restores_results(rhythm_run):
+#: The component-test recipe this package used before Workbench's defaults
+#: (``cell-period-recipe-legacy.json``), with a small surrogate count.
+LEGACY_COMPONENT = {"fit_method": "fft_nlls", "detrend": "asymmetric_least_squares",
+                    "multiple_testing": "none", "min_cycles": 2.0,
+                    "fft_component_test": True, "component_surrogates": 9}
+
+
+def test_native_analysis_runs_the_chosen_recipe_and_restores_results(rhythm_run):
     source = rhythm_run / "measure/rhythms/cell_frame.csv"
     original = source.read_bytes()
     schema = rhythm_options(rhythm_run, "rhythms")
-    assert schema["defaults"]["fit_method"] == "fft_nlls"
-    assert schema["defaults"]["fft_component_test"] is True
+    assert schema["defaults"]["fit_method"] is None
+    assert schema["defaults"]["fft_component_test"] is False
     assert schema["selected_metrics"] == ["integrated_density_mean3"]
     # A small surrogate count keeps this numerical integration check quick.
     manager = JobManager(runner=lambda *args, **kwargs: {})
     client = TestClient(create_app(jobs=manager))
-    job = client.post("/api/exploration/rhythm-jobs", json={"run": str(rhythm_run), "stem": "rhythms", "options": {"component_surrogates": 9}}).json()
-    duplicate = client.post("/api/exploration/rhythm-jobs", json={"run": str(rhythm_run), "stem": "rhythms", "options": {"component_surrogates": 9}}).json()
+    job = client.post("/api/exploration/rhythm-jobs", json={"run": str(rhythm_run), "stem": "rhythms", "options": LEGACY_COMPONENT}).json()
+    duplicate = client.post("/api/exploration/rhythm-jobs", json={"run": str(rhythm_run), "stem": "rhythms", "options": LEGACY_COMPONENT}).json()
     assert duplicate["id"] == job["id"]
     deadline = time.monotonic() + 120
     while job["state"] in {"queued", "running"} and time.monotonic() < deadline:
@@ -269,7 +276,7 @@ def test_native_analysis_uses_accepted_recipe_and_restores_results(rhythm_run):
     assert restored["analysis_id"] == result["analysis_id"]
     assert restored["rows"] == result["rows"]
     events = []
-    reused = run_rhythm_analysis(rhythm_run, "rhythms", {"component_surrogates": 9},
+    reused = run_rhythm_analysis(rhythm_run, "rhythms", dict(LEGACY_COMPONENT),
                                  reuse=True, progress=events.append)
     assert reused["reused"] and reused["analysis_id"] == result["analysis_id"]
     assert events[-1]["stage"] == "reused"
@@ -335,16 +342,17 @@ def test_method_shortcuts_are_native_combinations_and_allow_detrending_swap(rhyt
     assert next(d for d in schema["detrends"] if d["key"] == "none")["label"] == "No detrending"
 
 
-def test_new_default_and_explicit_robust_linear_component_recipes_are_valid(rhythm_run):
+def test_default_is_workbench_and_component_recipes_name_their_detrends(rhythm_run):
     schema = rhythm_options(rhythm_run, 'rhythms')
-    assert schema['defaults']['detrend'] == 'asymmetric_least_squares'
+    assert schema['defaults']['detrend'] is None
     component = next(row for row in schema['recipes'] if row['test'] == 'fft_component')
-    assert 'asymmetric_least_squares' in component['compatible_detrends']
+    assert component['required']['detrend'] == 'asymmetric_least_squares'
     assert 'robust_linear' in component['compatible_detrends']
-    assert validate_request(rhythm_run, 'rhythms', {})[-1]['detrend'] == 'asymmetric_least_squares'
-    assert validate_request(rhythm_run, 'rhythms', {'detrend': 'robust_linear'})[-1]['detrend'] == 'robust_linear'
+    assert validate_request(rhythm_run, 'rhythms', {})[-1]['detrend'] is None
+    chosen = {**LEGACY_COMPONENT, 'detrend': 'robust_linear'}
+    assert validate_request(rhythm_run, 'rhythms', chosen)[-1]['detrend'] == 'robust_linear'
     with pytest.raises(ValueError, match='Fourier component'):
-        validate_request(rhythm_run, 'rhythms', {'detrend': 'none'})
+        validate_request(rhythm_run, 'rhythms', {**LEGACY_COMPONENT, 'detrend': 'none'})
 
 
 def test_swapped_method_runs_and_saves_actual_settings_without_changing_measurements(rhythm_run):

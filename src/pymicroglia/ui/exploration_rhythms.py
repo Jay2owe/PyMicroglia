@@ -78,7 +78,7 @@ def rhythm_options(run, stem):
         return {"lomb": "Lomb–Scargle", "fft_nlls": "FFT–NLLS"}.get(key, workbench.PERIOD_METHODS[key]["label"])
     recipes = [{"key": "fft_component", "label": "Fourier components",
                 "fit_method": "fft_nlls", "test": "fft_component",
-                "required": {"detrend": workbench.DEFAULT_DETREND_METHOD, "multiple_testing": "none"},
+                "required": {"detrend": workbench.FFT_COMPONENT_DETRENDS[0], "multiple_testing": "none"},
                 "compatible_detrends": list(workbench.FFT_COMPONENT_DETRENDS),
                 "description": "Fit Fourier components with nonlinear least squares and test each fitted component. Use asymmetric least-squares or robust linear detrending and uncorrected component tests."}]
     for key in ["lomb", "fft_nlls", *workbench.PERIOD_METHODS]:

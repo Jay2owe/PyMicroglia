@@ -67,11 +67,15 @@ def test_cell_components(
     seed: int = 20260923,
     surrogates: int = 199,
     block_hours: float = 4.0,
-    alpha: float = 0.05,
-    period_min_hours: float = 2.0,
-    period_max_hours: float = 48.0,
+    alpha: float,
+    period_min_hours: float,
+    period_max_hours: float,
+    min_cycles: float,
 ) -> tuple[list[dict], dict | None]:
-    """Test each fitted component and choose one significant period per cell."""
+    """Test each fitted component and choose one significant period per cell.
+
+    ``alpha``, the period band and ``min_cycles`` are the resolved analysis
+    settings (Circadian Workbench's unless the caller chose others)."""
     if not components:
         return [], None
     t = np.asarray(hours, dtype=float)
@@ -86,7 +90,7 @@ def test_cell_components(
     tested = workbench.test_fft_components(
         t, y, periods, segment_breaks=breaks, block_hours=block_hours,
         n_surrogates=surrogates, seed=_test_seed(recording, identity, seed),
-        min_cycles=2.0, period_floor_hours=period_min_hours,
+        min_cycles=float(min_cycles), period_floor_hours=period_min_hours,
         search_step_hours=0.25, alpha=alpha,
     )
     results = [

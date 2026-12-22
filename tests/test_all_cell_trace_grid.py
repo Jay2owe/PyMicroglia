@@ -29,7 +29,8 @@ def _resolved(**overrides):
 
 def test_package_default_is_single_source_for_fresh_downstream_analyses():
     from pymicroglia.measure.modules import coupling, recurrence, rhythms
-    assert circadian.DETREND_DEFAULTS['detrend'] == 'asymmetric_least_squares'
+    import circadian_workbench as cw
+    assert circadian.DETREND_DEFAULTS['detrend'] == cw.call('normalize_config', config={}).data['period_detrend']
     assert rhythms.DEFAULTS['detrend'] == coupling.DEFAULTS['detrend'] == recurrence.DEFAULTS['detrend']
     assert circadian.PERIOD_ANALYSIS_DEFAULTS['period_estimation_method'] == 'lomb'
     assert circadian.PERIOD_ANALYSIS_DEFAULTS['primary_rhythm_test'] == 'lomb'

@@ -108,7 +108,7 @@ def test_ui_discovers_labeled_analysis_choices_and_existing_grid_stays_default()
     assert choices['analysis_entries']['wavelet_coherence/wavelet_coherence']['paired']
     assert choices['choice_labels']['autocorrelation/autocorrelation'] == 'Lag correlation (autocorrelation)'
     old = {o.name: o.default for o in load()['all_cell_trace_grid'].options}
-    assert old['fft_component_test'] is True and old['fit_method'] == 'fft_nlls'
+    assert old['fft_component_test'] is False and old['fit_method'] is None
 
 
 def test_public_figure_action_exports_plotted_values_and_replay_evidence(monkeypatch):

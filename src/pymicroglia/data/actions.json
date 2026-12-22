@@ -5530,7 +5530,7 @@
         "cells": "all",
         "preprocessing": {
           "mean_frames": 3,
-          "detrend": "asymmetric_least_squares"
+          "detrend": "none"
         },
         "grid_rows": null,
         "grid_columns": null,
@@ -6398,20 +6398,20 @@
         "time_guides_hours": null,
         "time_guides_offset_hours": 0.0,
         "period_testing": true,
-        "fft_component_test": true,
+        "fft_component_test": false,
         "component_surrogates": 199,
         "component_block_hours": 4.0,
         "component_seed": 20260923,
-        "fit_method": "fft_nlls",
+        "fit_method": null,
         "significance_method": null,
         "period_config": {},
-        "period_min_hours": 2.0,
-        "period_max_hours": 48.0,
-        "rhythmic_alpha": 0.05,
-        "multiple_testing": "none",
+        "period_min_hours": null,
+        "period_max_hours": null,
+        "rhythmic_alpha": null,
+        "multiple_testing": "bh",
         "min_observations": 24,
-        "min_cycles": 2.0,
-        "detrend": "asymmetric_least_squares",
+        "min_cycles": 3.0,
+        "detrend": null,
         "detrend_window_hours": null,
         "detrend_polynomial_degree": null,
         "detrend_min_valid_fraction": null,
@@ -6697,7 +6697,7 @@
           "type": "bool",
           "units": "-",
           "required": false,
-          "description": "Use centered three-frame mean of uncorrected whole-cell total light, robust-linear detrending and the FFT-NLLS component test for cell-grid rhythm calls; false restores the selected periodogram test."
+          "description": "Run the FFT-NLLS component test for cell-grid rhythm calls (off by default). It needs fit_method fft_nlls, an asymmetric least-squares or robust linear detrend and multiple_testing none; cell-period-recipe-legacy.json is the recipe used before Circadian Workbench's defaults."
         },
         "component_surrogates": {
           "type": "int",
@@ -38092,7 +38092,7 @@
       "type": "bool",
       "units": "-",
       "required": false,
-      "description": "Use centered three-frame mean of uncorrected whole-cell total light, robust-linear detrending and the FFT-NLLS component test for cell-grid rhythm calls; false restores the selected periodogram test."
+      "description": "Run the FFT-NLLS component test for cell-grid rhythm calls (off by default). It needs fit_method fft_nlls, an asymmetric least-squares or robust linear detrend and multiple_testing none; cell-period-recipe-legacy.json is the recipe used before Circadian Workbench's defaults."
     },
     {
       "name": "fig_height_in",

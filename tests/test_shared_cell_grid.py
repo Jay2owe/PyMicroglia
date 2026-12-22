@@ -99,7 +99,7 @@ def test_trace_recipe_and_missing_native_slots_are_retained():
     assert len(inputs) == 96
     assert inputs.query('30 <= frame_index <= 32').raw_value.isna().all()
     assert inputs.query('29 <= frame_index <= 33').filtered_value.isna().all()
-    assert prepared['analyses']['settings']['detrend'] == 'asymmetric_least_squares'
+    assert prepared['analyses']['settings']['detrend'] == cell_grid.DEFAULT_PREPROCESSING['detrend']
 
 
 @pytest.mark.parametrize('setting', [{'mean_frames': 2}, {'unknown': 1}, {'detrend': 'unknown'},
