@@ -182,7 +182,8 @@ def test_complete_shared_option_contract_survives_overrides(tables, monkeypatch)
     result = resolve(tables, request(analysis_options=options), rhythm_params={'workbench_config': {'jtk_seed': 42}})
     assert set(result.analysis_options) == set(circadian.CIRCADIAN_ANALYSIS_OPTIONS)
     for name, value in options.items():
-        if name != 'period_config':
+        # An option left unset (None) takes Workbench's value.
+        if name != 'period_config' and value is not None:
             assert result.analysis_options[name] == value
     assert result.analysis_options['period_config'] == {'jtk_seed': 42, 'nlls_biodare_components': 1}
     assert result.rhythm_params['workbench_config'] == result.analysis_options['period_config']

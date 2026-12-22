@@ -22,9 +22,15 @@ def _functions():
 def _frame():
     return pd.DataFrame([{'identity': identity, 'frame_index': i, 'hours': float(i), 'corrected_mean': float(value), 'area_px': float(10 + value), 'integrated_density': float(value * (10 + value))} for identity, multiplier in ((2, 1), (5, 8), (9, 1)) for i in range(8) for value in [multiplier * (1 + np.sin(2 * np.pi * i / 4))]])
 
+#: The FFT component test's recipe before Circadian Workbench's defaults.
+LEGACY = json.loads(Path(preparation.__file__).resolve().parents[1].joinpath('data', 'cell-period-recipe-legacy.json').read_text())
+
+
 def _resolved(**overrides):
     params = {**DEFAULTS, 'min_observations': 6, **overrides}
-    defaults = {**circadian.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS, 'min_observations': params['min_observations'], 'multiple_testing': 'none'}
+    # The fixture's cells cycle every 4 h, outside Workbench's circadian band.
+    defaults = {**circadian.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS, 'min_observations': params['min_observations'], 'multiple_testing': 'none',
+                'period_min_hours': 2.0, 'period_max_hours': 48.0}
     return circadian.resolve_analysis_options(params, defaults.__getitem__)
 
 def test_package_default_is_single_source_for_fresh_downstream_analyses():
@@ -122,7 +128,7 @@ def test_grid_exposes_shared_science_options_without_changing_saved_selected_gri
     assert set(circadian.CIRCADIAN_ANALYSIS_OPTIONS) <= names
     assert {'metrics', 'cells', 'grid_rows', 'grid_columns', 'trace_view', 'trace_normalization', 'trace_normalization_config', 'hour_ticks', 'period_testing'} <= names
     assert next((o.default for o in grid.options if o.name == 'metrics')) == ['integrated_density_mean3']
-    assert next((o.default for o in grid.options if o.name == 'multiple_testing')) == 'none'
+    assert next((o.default for o in grid.options if o.name == 'multiple_testing')) == circadian.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS['multiple_testing']
     assert next((o.default for o in grid.options if o.name == 'hour_ticks')) == 12.0
     assert next((o.default for o in grid.options if o.name == 'period_testing')) is True
     assert next((o.default for o in specs['rhythm-trace-grid'].options if o.name == 'grid_columns')) == 3
@@ -134,7 +140,7 @@ def test_default_total_mean_uses_only_three_consecutive_native_frames():
         'hours': [0., 1., 2., 4., 5., 6.],
         'integrated_density': [10., 20., 30., 40., 50., 60.],
     })
-    resolved = _resolved()
+    resolved = _resolved(detrend=LEGACY['detrend'])
     resolved['method'] = 'fft_nlls'
     points, evidence = preparation.trace_data(
         frame, ['integrated_density'], [1], resolved, 'raw', 'none', {},
@@ -162,6 +168,7 @@ def test_registered_builder_fits_original_values_and_keeps_display_separate(monk
     options['metrics'] = ['integrated_density']
     options['cells'] = '2,5'
     options['grid_columns'] = 2
+    options.update({key: value for key, value in LEGACY.items() if key in options})
     original = _frame()
     received = []
 
@@ -170,11 +177,11 @@ def test_registered_builder_fits_original_values_and_keeps_display_separate(monk
         return {'status': 'ok', 'period_hours': 4.0, 'components': [{'period_hours': 4.0, 'selected': True}], 'diagnostics': {}, 'workbench_run_record_json': '{}'}
     monkeypatch.setattr(circadian, 'estimate_one', estimate)
     monkeypatch.setattr(circadian, 'detrend_trace', lambda hours, values, params: {'values': list(values)})
-    monkeypatch.setattr(preparation, 'test_cell_components', lambda *args, **kwargs: ([{'component': 1, 'status': 'ok', 'period_hours': 4.0, 'empirical_p_uncorrected': 0.01}], {'component': 1, 'status': 'ok', 'period_hours': 4.0, 'empirical_p_uncorrected': 0.01, 'selected_fft_component': True}))
+    monkeypatch.setattr(preparation, 'test_cell_components', lambda *args, **kwargs: ([{'component': 1, 'status': 'ok', 'period_hours': 4.0, 'empirical_p_uncorrected': 0.001}], {'component': 1, 'status': 'ok', 'period_hours': 4.0, 'empirical_p_uncorrected': 0.001, 'selected_fft_component': True}))
     ctx = SimpleNamespace(spec=spec, name='all-cell-trace-grid', table=lambda _: original.copy(), option=options.__getitem__, module_params=lambda _: {})
     prepared, evidence = preparation.prepare(ctx, options)
     data = prepared['traces']
-    assert circadian.DETREND_DEFAULTS['detrend'].replace('_', ' ') in data['settings']['title']
+    assert LEGACY['detrend'].replace('_', ' ') in data['settings']['title']
     assert 'summed FFT' not in data['settings']['claim']
     fig, axes = all_cell_traces.draw(data['table'], data['settings'], data['annotations'], canvas=__import__('matplotlib.pyplot', fromlist=['figure']).figure())
     result = SimpleNamespace(figure=fig, axes=axes, figure_data=data['table'], auxiliary=prepared.auxiliary)
@@ -183,7 +190,7 @@ def test_registered_builder_fits_original_values_and_keeps_display_separate(monk
         assert len(result.figure_data) == 16
         assert set(result.auxiliary['statistics.csv'].rhythm_status) == {'rhythmic'}
         assert [method for method, _, _ in received] == ['fft_nlls', 'fft_nlls']
-        assert all((detrend == circadian.DETREND_DEFAULTS['detrend'] for _, _, detrend in received))
+        assert all((detrend == LEGACY['detrend'] for _, _, detrend in received))
         expected = preparation.three_frame_mean(
             original.loc[original.identity.eq(2), 'integrated_density'].to_numpy(float),
             original.loc[original.identity.eq(2), 'frame_index'].to_numpy(int))
@@ -197,7 +204,7 @@ def test_registered_builder_fits_original_values_and_keeps_display_separate(monk
         plt.close(result.figure)
 
 def test_fft_grid_reports_the_period_tested_by_its_displayed_p_value(monkeypatch):
-    resolved = _resolved()
+    resolved = _resolved(detrend=LEGACY['detrend'])
     resolved['method'] = 'fft_nlls'
     resolved['multiple_testing'] = 'none'
     monkeypatch.setattr(circadian, 'estimate_one', lambda *args, **kwargs: {

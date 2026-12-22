@@ -48,7 +48,7 @@ def test_default_preprocessing_keeps_gaps_and_matches_workbench():
     np.testing.assert_allclose(residual, native.trace_data.values, rtol=1e-7, atol=1e-6, equal_nan=True)
     assert np.isnan(residual[[0, 21, 22, 23, 79]]).all()
     assert len(residual) == 80
-    assert records[0]['action'] == 'detrend'
+    assert [r['action'] for r in records] == ([] if WORKBENCH_DETREND == 'none' else ['detrend'])
 
 
 def test_trace_detrend_is_workbench_detrend():

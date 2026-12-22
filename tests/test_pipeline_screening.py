@@ -24,7 +24,7 @@ def inputs(tmp_path, *, scope='all', empty=False, options=None, **request_option
         table.to_csv(paths[name], index=False)
     hashes = {name: file_hash(path) for name, path in paths.items()}
     loaded = read_verified_tables(paths, hashes)
-    request = parse([{'pipeline': 'rhythm-discovery', 'test_measurements': ['signal', 'another'], 'correction_scope': scope, 'analysis_options': {'fit_method': 'mesa', 'significance_method': 'f', 'detrend': 'none', 'min_observations': 6, **(options or {})}, **request_options}])[0]
+    request = parse([{'pipeline': 'rhythm-discovery', 'test_measurements': ['signal', 'another'], 'correction_scope': scope, 'analysis_options': {'fit_method': 'mesa', 'significance_method': 'f', 'detrend': 'none', 'min_observations': 6, 'period_min_hours': 2.0, 'period_max_hours': 48.0, 'rhythmic_alpha': 0.05, **(options or {})}, **request_options}])[0]
     resolved = resolve_request(request, source_run='run-one', tables=loaded, input_hashes=hashes)
     return (resolved, paths)
 
@@ -146,7 +146,7 @@ def test_real_non_daily_fit_and_independent_test_keep_native_provenance(tmp_path
     path = tmp_path / 'cell_frame.csv'
     frame.to_csv(path, index=False)
     hashes = {'cell_frame': file_hash(path)}
-    req = parse([{'pipeline': 'rhythm-discovery', 'test_measurements': ['signal'], 'analysis_options': {'fit_method': 'mesa', 'significance_method': 'f', 'detrend': 'none', 'period_config': {'mesa_model_length': 12}}}])[0]
+    req = parse([{'pipeline': 'rhythm-discovery', 'test_measurements': ['signal'], 'analysis_options': {'fit_method': 'mesa', 'significance_method': 'f', 'detrend': 'none', 'period_min_hours': 2.0, 'period_max_hours': 48.0, 'period_config': {'mesa_model_length': 12}}}])[0]
     resolved = resolve_request(req, source_run='run', tables={'cell_frame': frame}, input_hashes=hashes)
     saved = screen(resolved, {'cell_frame': path}, tmp_path / 'screen')
     row = saved.results.iloc[0]

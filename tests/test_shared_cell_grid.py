@@ -64,7 +64,8 @@ def test_three_wavelet_views_compute_one_spectrum_for_each_cell(monkeypatch):
     assert evidence.analysis.tolist() == views * 2
     assert progress[-1]['completed'] == progress[-1]['total'] == 6
     for row in evidence.itertuples():
-        assert json.loads(row.preprocessing_records_json)
+        # Workbench's default detrend may be none, which leaves no record.
+        assert isinstance(json.loads(row.preprocessing_records_json), list)
         assert json.loads(row.run_records_json)[0]['action'] == 'wavelet_spectrum'
     inputs = prepared.auxiliary['input_traces.csv']
     assert len(inputs) == 192

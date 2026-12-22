@@ -292,8 +292,8 @@ def test_native_analysis_runs_the_chosen_recipe_and_restores_results(rhythm_run)
 def test_alternate_component_keeps_its_own_phase(monkeypatch):
     from pymicroglia import workbench
     from pymicroglia.measure.modules.rhythms import DEFAULTS
-    options = {**workbench.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS,
-               "fit_method": "fft_nlls", "min_observations": 6, "multiple_testing": "none"}
+    options = {**workbench.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS, "fit_method": "fft_nlls",
+               "min_observations": 6, "multiple_testing": "none", "detrend": "asymmetric_least_squares"}
     resolved = workbench.resolve_analysis_options(DEFAULTS, options.get)
     components = [{"period_hours": 6., "phase_hours": 1., "selected": True},
                   {"period_hours": 10., "phase_hours": 7., "selected": False}]
@@ -319,7 +319,8 @@ def test_invalid_settings_do_not_queue_jobs(rhythm_run):
     for options in ({"metrics": ["missing"]}, {"metrics": []},
                     {"metrics": ["integrated_density_mean3", "integrated_density_mean3"]},
                     {"period_min_hours": 49},
-                    {"component_surrogates": 0}, {"fit_method": "lomb"}, {"unknown": True}):
+                    {"component_surrogates": 0}, {"fit_method": "lomb", "fft_component_test": True},
+                    {"unknown": True}):
         assert client.post("/api/exploration/rhythm-jobs", json={**base, "options": options}).status_code == 422
     assert manager.list() == []
     manager.close()

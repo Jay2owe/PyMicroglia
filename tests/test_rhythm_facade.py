@@ -46,7 +46,7 @@ def test_legacy_address_reaches_every_period_method(method):
     values = 20.0 + 5.0 * np.cos(2.0 * np.pi * (hours - 4.0) / 24.0)
     result = rhythm.estimate_period(
         hours, values, method=method,
-        config={
+        workbench_settings={
             "period_detrend": "none", "nlls_biodare_components": 2,
             "mesa_model_length": 20, "mfourfit_harmonics": 2,
             "mfourfit_step_hours": 0.2, "sr_iterations": 25,

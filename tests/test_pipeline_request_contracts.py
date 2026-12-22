@@ -24,8 +24,9 @@ def test_describe_exposes_nested_scientific_choices_and_disabled_rhythm_default(
  fields=row['properties']
  assert fields['rhythms']['default']=={'enabled':False}
  options=fields['rhythms']['properties']['analysis_options']['properties']
- assert options['period_min_hours']['default']==2
- assert options['period_max_hours']['default']==48
+ # Unset, the band is Circadian Workbench's.
+ assert options['period_min_hours']['default'] is None
+ assert options['period_max_hours']['default'] is None
  assert options['min_observations']['default']==24
  assert options['min_cycles']['default']==3
  assert 'cosinor' not in options['significance_method']['choices']

@@ -124,13 +124,17 @@ def detrendable():
 @pytest.mark.parametrize("method", ["24h", "48h", "cubic", "poly6"])
 def test_every_detrend_removes_the_drift_and_keeps_the_rhythm(detrendable,
                                                               method):
-    """All four land on one axis, which is why the pipeline computes three."""
+    """All four land on one axis, which is why the pipeline computes three.
+
+    At Workbench's defaults the result is in counts with the window's empty
+    ends left blank.
+    """
     times, values = detrendable
     result = tracing.detrend(values, times, method)[0]
 
-    assert np.abs(np.median(result)) < 0.02, "the drift is still there"
+    assert np.abs(np.nanmedian(result)) < 0.02 * values.mean(), "the drift is still there"
     # the 24 h swing survives: peak-to-peak of at least half the input's
-    assert np.ptp(result) * values.mean() > 0.5 * 2 * 60.0
+    assert np.nanmax(result) - np.nanmin(result) > 0.5 * 2 * 60.0
 
 
 def test_the_polynomial_baseline_is_conditioned(detrendable):

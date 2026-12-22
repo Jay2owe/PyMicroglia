@@ -335,7 +335,8 @@ def test_measure_requires_an_interval_without_a_configuration(tmp_path):
 def test_description_exposes_nested_rhythm_choices_and_independent_defaults():
     rows = {r["name"]: r for r in knowledge.describe("measure")["params"]}
     settings = rows["module_options"]["properties"]["rhythms"]
-    assert settings["period_search_hours"]["default"] == [2., 48.]
+    from pymicroglia import workbench
+    assert settings["period_search_hours"]["default"] == workbench.PERIOD_ANALYSIS_DEFAULTS["period_search_hours"]
     assert settings["min_observations"]["default"] == 24
     assert settings["min_cycles_for_confident_period"]["default"] == 3.
     assert "fft_nlls" in settings["period_estimation_method"]["choices"]

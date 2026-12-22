@@ -45,7 +45,8 @@ def test_processes_preserve_global_correction_and_cell_order(identities, preproc
 def test_native_components_preserve_each_measurement_and_its_phase():
     resolved = workbench.resolve_analysis_options(DEFAULTS, {
         **workbench.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS,
-        'fit_method': 'fft_nlls', 'multiple_testing': 'none'}.get)
+        'fit_method': 'fft_nlls', 'multiple_testing': 'none',
+        'detrend': 'asymmetric_least_squares'}.get)
     hours = np.arange(145.) / 2
     frame = pd.concat([pd.DataFrame({
         'identity': identity, 'frame_index': np.arange(len(hours)), 'hours': hours,

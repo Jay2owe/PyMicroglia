@@ -116,7 +116,7 @@ def test_period_and_phase_match_direct_workbench_call():
     from pymicroglia import workbench
 
     hours = np.arange(9., 120., .5)
-    values = 10 + np.cos(2 * np.pi * (hours - 3) / 17.29)
+    values = 10 + np.cos(2 * np.pi * (hours - 3) / 21.29)
     params = {**workbench.PERIOD_ANALYSIS_DEFAULTS, **workbench.DETREND_DEFAULTS}
     forwarded = workbench.estimate_one(hours, values, params, "lomb", capture_details=True)
     native = cw.trace(hours, values, name="cell trace").period(
