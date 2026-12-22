@@ -34,11 +34,11 @@ def _binned_config(params: dict, hours: Sequence[float]) -> dict:
     config['bin_minutes'] = int(round(bin_hours * 60))
     return config
 
-def cosinor(hours: Sequence[float], values: Sequence[float], period_hours: float, reference_level: float | None=None, *, settings: dict | None=None) -> dict[str, Any]:
+def cosinor(hours: Sequence[float], values: Sequence[float], period_hours: float, reference_level: float | None=None, *, settings: dict | None=None, frame_interval_minutes: float | None=None) -> dict[str, Any]:
     """Fit one fixed-period cosine through Circadian Workbench's public API."""
     if len(hours) < 4:
         return {}
-    result = dict(wb.cell_trace(hours, values, settings).fit_cosinor(float(period_hours), settings=settings).data)
+    result = dict(wb.cell_trace(hours, values, {'frame_interval_minutes': frame_interval_minutes}).fit_cosinor(float(period_hours), settings=settings).data)
     mesor = result.get('mesor')
     amplitude = result.get('amplitude')
     if amplitude is None:

@@ -296,6 +296,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
     if context.scale.minutes_per_frame and "frame_interval_minutes" not in params:
         params["frame_interval_minutes"] = float(context.scale.minutes_per_frame)
     settings = dict(params.get("workbench_config") or {})
+    interval = params.get("frame_interval_minutes")
     metrics = [m for m in params["metrics"] if m in cell_frame.columns]
     fixed_period = float(params["fixed_period_hours"])
     min_observations = int(params["min_observations"])
@@ -434,7 +435,8 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
                     ) if "lomb" in configured_methods else {}
                 )
                 null_cosinor = (
-                    cosinor(fitted_hours, fake, fixed_period, settings=settings)
+                    cosinor(fitted_hours, fake, fixed_period, settings=settings,
+                            frame_interval_minutes=interval)
                     if descriptive_cosinor else {}
                 )
                 if primary_null.get("status") != "ok":
@@ -495,7 +497,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
                 row.update(nonparametric(hours, values, params))
             if descriptive_cosinor:
                 row.update(cosinor(
-                    fitted_hours, fitted_values, fixed_period, reference, settings=settings
+                    fitted_hours, fitted_values, fixed_period, reference, settings=settings, frame_interval_minutes=interval
                 ))
             lomb = by_method.get("lomb")
             if lomb is not None:
@@ -509,7 +511,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
                     {
                         f"free_{key}": value
                         for key, value in cosinor(
-                            fitted_hours, fitted_values, best_period, reference, settings=settings
+                            fitted_hours, fitted_values, best_period, reference, settings=settings, frame_interval_minutes=interval
                         ).items()
                     }
                 )
