@@ -255,6 +255,11 @@ def resolve_request(request: AuditRequest, **kwargs) -> ResolvedAuditRequest:
             if key in params["workbench_config"]:
                 params[key] = params["workbench_config"][key]
         effective = circadian.workbench_config(params, [0., 1.])
+        # A Workbench setting given by name wins, so a conflict is an analysis
+        # option that moved the same setting somewhere else.
+        chosen = circadian.workbench_config({**params, "workbench_config": {}}, [0., 1.])
+        default = circadian.workbench_config(
+            {**circadian.PERIOD_ANALYSIS_DEFAULTS, **circadian.DETREND_DEFAULTS}, [0., 1.])
         for key, requested in params["workbench_config"].items():
             if key not in engine_arguments:
                 raise ValueError(f"period_config.{key} is not a declared period-analysis setting")
@@ -262,7 +267,7 @@ def resolve_request(request: AuditRequest, **kwargs) -> ResolvedAuditRequest:
                 raise ValueError("period_config.bin_minutes is derived from each recording's actual sampling")
             aliases = engine_arguments[key].get("aliases", {})
             expected = aliases.get(requested, requested) if isinstance(requested, str) else requested
-            if effective.get(key) != expected:
+            if effective.get(key) != expected or chosen.get(key) not in (default.get(key), expected):
                 raise ValueError(f"period_config.{key} conflicts with the resolved shared analysis options; "
                                  "set the corresponding analysis option explicitly")
         applied = resolved.analysis_options.as_dict()

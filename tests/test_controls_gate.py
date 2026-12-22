@@ -23,6 +23,9 @@ import pytest
 
 from pymicroglia import controls, rhythm, tracing
 
+#: The 15-40 h search these tests were written for, as Workbench settings.
+BAND_15_40 = {"period_min_hours": 15.0, "period_max_hours": 40.0}
+
 
 @pytest.fixture
 def store_root(tmp_path, monkeypatch):
@@ -354,9 +357,9 @@ def test_the_control_detrends_before_it_looks_for_a_period():
     """
     hours, values = _drifting_daily()
 
-    raw = rhythm.periodogram(hours, values, period_range=(15.0, 40.0))
+    raw = rhythm.periodogram(hours, values, workbench_settings=BAND_15_40)
     trimmed, residual = controls._detrended(hours, values, 24.0)
-    detrended = rhythm.periodogram(trimmed, residual, period_range=(15.0, 40.0))
+    detrended = rhythm.periodogram(trimmed, residual, workbench_settings=BAND_15_40)
 
     assert detrended["peak_power"] > raw["peak_power"], (
         "detrending must make the daily cycle easier to see, not harder")
@@ -393,7 +396,7 @@ def test_the_findings_name_the_bioluminescence_channel_when_told_one():
         off_tissue=np.stack([values, values]),
         sharpness=np.stack([[values], [values]]))
 
-    findings = controls._verdict(control, period_range=(15.0, 40.0),
+    findings = controls._verdict(control, workbench_settings=BAND_15_40,
                                  baseline_h=24.0, dluc_channel=0)
     assert "dluc_roi_power" in findings
     assert 0.0 <= findings["dluc_roi_power"] <= 1.0
@@ -402,7 +405,7 @@ def test_the_findings_name_the_bioluminescence_channel_when_told_one():
         "auto_organotypic.instrumental for why there is not one")
     assert len(control.times_h) == frames
 
-    without = controls._verdict(control, period_range=(15.0, 40.0),
+    without = controls._verdict(control, workbench_settings=BAND_15_40,
                                 baseline_h=24.0)
     assert "dluc_roi_power" not in without
 
@@ -435,7 +438,7 @@ def test_a_rhythm_off_tissue_is_still_called_the_microscope():
     """
     daily = _drifting_daily()
     findings = controls._verdict(_control_of(daily, daily, daily),
-                                 period_range=(15.0, 40.0), baseline_h=24.0,
+                                 workbench_settings=BAND_15_40, baseline_h=24.0,
                                  dluc_channel=0)
     read = controls.read_findings(findings)
 
@@ -449,7 +452,7 @@ def test_a_recording_with_nothing_off_tissue_passes():
     flat = _flat()
     daily = _drifting_daily()
     findings = controls._verdict(_control_of(flat, daily, flat),
-                                 period_range=(15.0, 40.0), baseline_h=24.0,
+                                 workbench_settings=BAND_15_40, baseline_h=24.0,
                                  dluc_channel=0)
     read = controls.read_findings(findings)
 
@@ -498,7 +501,8 @@ def test_the_control_action_runs_and_reports_what_it_found(tmp_path, monkeypatch
     monkeypatch.setenv("PYMICROGLIA_STORE", str(tmp_path / "cache"))
     monkeypatch.setenv("PYMICROGLIA_DECISIONS", str(tmp_path / "decisions"))
 
-    source = str(oscillating_stack(tmp_path, frames=48, height=96, width=96))
+    # 60 h: a period is read only where the 24 h running mean has a baseline.
+    source = str(oscillating_stack(tmp_path, frames=120, height=96, width=96))
     segmentation.segment(source, output_dir=str(tmp_path / "out"))
     found = controls.run_controls(source, output_dir=str(tmp_path / "out"),
                                   ndecoy=20)
@@ -529,7 +533,7 @@ def test_a_whole_run_reaches_a_conclusion_about_the_control(tmp_path, monkeypatc
     monkeypatch.setenv("PYMICROGLIA_DECISIONS", str(tmp_path / "decisions"))
 
     manifest = dluc_single_cell.run(
-        oscillating_stack(tmp_path, frames=48, height=96, width=96),
+        oscillating_stack(tmp_path, frames=120, height=96, width=96),
         output_dir=tmp_path / "out", if_exists="error",
         t0=None, t1=None, baselines=(6.0,), detrends=("cubic",), ndecoy=20,
         skip_videos=True, skip_control=False)
@@ -540,3 +544,11 @@ def test_a_whole_run_reaches_a_conclusion_about_the_control(tmp_path, monkeypatc
         "a recording whose off-tissue pixels carry the same daily cycle was "
         "reported as having no instrumental rhythm")
     assert "instrumental cycle is present" in control[0]["headline"]
+
+
+def test_a_recording_too_short_to_read_does_not_pass():
+    """A control with no period reading must not say the microscope is clean."""
+    read = controls.read_findings({"rows": [], "findings": ["no period could be read"],
+                                   "readable": False})
+    assert read["passes"] is False
+    assert read["instrumental"] is False

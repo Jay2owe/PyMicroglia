@@ -357,9 +357,11 @@ def read_findings(findings: Mapping[str, Any], *,
                         or findings.get("rhythmic_sharpness")
                         or len(findings.get("rhythmic_channels") or ()) > 1)
     carried = float(findings.get("dluc_roi_power") or 0.0) > float(rhythmic_power)
+    # Findings saved before the detrend left empty ends were always readable.
+    readable = bool(findings.get("readable", True))
     return {"instrumental": instrumental,
             "dluc_carries_it": carried,
-            "passes": not instrumental,
+            "passes": readable and not instrumental,
             "reasons": list(findings.get("findings") or ())}
 
 

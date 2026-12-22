@@ -58,7 +58,11 @@ def detrend_trace(hours: Sequence[float], values: Sequence[float], params: dict,
     config; ``method`` and ``window_hours`` override it for this call.
     """
     # Callers often pass only the detrend settings; the rest are Workbench's.
-    config = wb.workbench_config({**wb.PERIOD_ANALYSIS_DEFAULTS, **dict(params)}, hours,
+    # A detrend reads no period method, so the caller's are left out: the FFT
+    # component test names one Workbench does not have.
+    given = {key: value for key, value in dict(params).items()
+             if key not in ('period_methods', 'primary_rhythm_test', 'period_estimation_method')}
+    config = wb.workbench_config({**wb.PERIOD_ANALYSIS_DEFAULTS, **given}, hours,
                                  detrend=method, detrend_window_hours=window_hours)
     caller = wb.cell_trace(hours, values, params)
     completed = caller.detrend(method=config['period_detrend'], settings=config)

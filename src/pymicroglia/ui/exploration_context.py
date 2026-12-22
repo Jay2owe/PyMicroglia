@@ -148,6 +148,10 @@ def load_tissue_map(run, stem, layer="first_coverage", metric=None, *, identitie
         tested = [row for row in tested if row["identity"] in identities]
     defaults, resolved = _defaults(), evidence.get("resolved_options", {})
     period_limits = [resolved.get(key, defaults[key]) for key in ("period_min_hours", "period_max_hours")]
+    # Unset, the band is Circadian Workbench's period search band.
+    from ..workbench import PERIOD_ANALYSIS_DEFAULTS
+    period_limits = [PERIOD_ANALYSIS_DEFAULTS["period_search_hours"][i] if value is None else value
+                     for i, value in enumerate(period_limits)]
     event_path = table_path(root, movie, "history_merge_split_events") if layer == "splitting_events" else None
     events = read_rows(event_path) if event_path is not None else []
     mask_signature = signature(declared_source(root, movie, "labels"))

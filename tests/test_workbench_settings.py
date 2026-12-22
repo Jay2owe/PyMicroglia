@@ -212,3 +212,13 @@ def test_single_cell_and_bioluminescence_offer_workbench_settings():
         parameters = inspect.signature(function).parameters
         assert "workbench_settings" in parameters
         assert not {"ls_pmin", "ls_pmax", "ls_n"} & set(parameters)
+
+
+def test_a_detrend_ignores_the_component_test_name():
+    """The FFT component test is not a Workbench period method; a detrend reads none."""
+    hours, values = _trace()
+    params = {"detrend": "asymmetric_least_squares", "primary_rhythm_test": "fft_component",
+              "period_methods": ["fft_nlls"]}
+    with workbench.analysis_session():
+        result = workbench.detrend_trace(hours, values, params)
+    assert result["method"] == "asymmetric_least_squares"
