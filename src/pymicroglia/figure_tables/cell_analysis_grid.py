@@ -85,6 +85,9 @@ def prepare(source, options, *, progress=None):
                         value_unit=describe(metric).unit_text(
                             workbench.sample_interval_minutes(hours) if len(hours) > 1 else None))
                     if preprocessing is not None and len(hours) > 1:
+                        # The imaging default bin, the native frame step; a
+                        # bin_minutes in settings wins (the grid only sets it
+                        # when absent).
                         arguments['bin_minutes'] = workbench.sample_interval_minutes(hours)
                     if len(analyses) == 1:
                         key = analyses[0]

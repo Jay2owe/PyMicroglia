@@ -149,7 +149,7 @@ def test_cell_period_pipeline_passes_settings_and_frame_interval(monkeypatch):
         seen.update(kwargs, trace=trace)
         return "done"
 
-    monkeypatch.setattr(tracing.cw, "run_period_pipeline", capture)
+    monkeypatch.setattr(workbench.cw, "run_period_pipeline", capture)
     frames = np.ones((6, 4, 4))
     cell = np.zeros((4, 4), bool)
     cell[1:3, 1:3] = True
