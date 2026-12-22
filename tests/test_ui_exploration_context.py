@@ -64,7 +64,9 @@ def test_tissue_maps_use_native_masks_and_saved_tests_without_writes(context_run
     assert results["unique_cells"]["limits"] == [1, 2]
     assert results["speed"]["message"] == ""
     assert results["significant_period"]["message"] == ""
-    assert results["significant_period"]["limits"] == [2, 48]
+    # Unset, the period colour scale is Circadian Workbench's search band.
+    from pymicroglia import workbench
+    assert results["significant_period"]["limits"] == workbench.PERIOD_ANALYSIS_DEFAULTS["period_search_hours"]
     image = np.asarray(Image.open(BytesIO(base64.b64decode(results["significant_period"]["image"].split(",", 1)[1]))))
     assert image[2, 2, 3] == 255  # significant cell's occupied territory
     assert image[6, 7, 3] == 0  # non-significant cell is not a period-map contributor

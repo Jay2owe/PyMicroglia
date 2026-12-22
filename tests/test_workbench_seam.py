@@ -117,7 +117,8 @@ def test_period_and_phase_match_direct_workbench_call():
 
     hours = np.arange(9., 120., .5)
     values = 10 + np.cos(2 * np.pi * (hours - 3) / 21.29)
-    params = {**workbench.PERIOD_ANALYSIS_DEFAULTS, **workbench.DETREND_DEFAULTS}
+    params = {**workbench.PERIOD_ANALYSIS_DEFAULTS, **workbench.DETREND_DEFAULTS,
+              "period_search_hours": [15.0, 30.0]}
     forwarded = workbench.estimate_one(hours, values, params, "lomb", capture_details=True)
     native = cw.trace(hours, values, name="cell trace").period(
         "lomb", settings=forwarded["requested_settings"]).data["row"]

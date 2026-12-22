@@ -232,7 +232,7 @@ def test_reference_period_style_changes_display_only(monkeypatch):
     helpers = _functions()
     points, tests = helpers['trace_data'](_frame(), ['corrected_mean'], [2], _resolved(), 'raw', 'minmax', {})
     tests.loc[:, 'period_hours'] = 4.0
-    tests.loc[:, 'p_value'] = 0.01
+    tests.loc[:, 'p_value'] = 0.001
     tests.loc[:, 'rhythm_status'] = 'rhythmic'
     tests.loc[:, 'significance_status'] = 'ok'
     monkeypatch.setattr(circadian, 'descriptive_cosinor_fitted_values', lambda hours, values, period: np.full(len(hours), 0.25))
