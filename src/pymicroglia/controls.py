@@ -324,10 +324,9 @@ from auto_organotypic.instrumental import (      # noqa: E402
     instrumental_control,
 )
 
-#: The power a Lomb-Scargle peak must reach before a series is called rhythmic.
-#: The same number the control itself is run with, named here because the
-#: reading below is made against it.
-DEFAULT_RHYTHMIC_POWER = 0.5
+#: The power a Lomb-Scargle peak must reach before a series is called rhythmic:
+#: Auto-Organotypic's, which owns the instrumental control and calibrates it.
+from auto_organotypic.rhythm import DEFAULT_RHYTHMIC_POWER  # noqa: E402
 
 
 def read_findings(findings: Mapping[str, Any], *,
@@ -370,15 +369,22 @@ def run_controls(source, *, output_dir=None, output_name=None,
                  regions=None, ndecoy: int = NDECOY, decoy_p: float = DECOY_P,
                  decoy_seed: int = DEFAULT_SEED,
                  baselines: Sequence[float] = _tracing.DEFAULT_BASELINES,
-                 ls_pmin: float = 16.0, ls_pmax: float = 32.0,
-                 ls_rhythmic: float = 0.5,
+                 ls_rhythmic: float | None = None,
+                 workbench_settings: Mapping[str, Any] | None = None,
                  reuse: bool = True) -> dict[str, Any]:
     """Both controls, stored, so a rhythm claim has something to stand on.
 
     Slow by nature — it re-runs the trace measurement several hundred times per
     distinct mask area and reads every channel of every frame. That is exactly
     why the result is a tier-A artefact: computed once per source and reused.
+
+    ``workbench_settings`` are Circadian Workbench settings for the control's
+    period readings (band, bin, detrend and the rest); unset ones are
+    Workbench's defaults, and the bin is the recording's frame interval.
+    ``ls_rhythmic`` defaults to Auto-Organotypic's calibrated power.
     """
+    ls_rhythmic = DEFAULT_RHYTHMIC_POWER if ls_rhythmic is None else float(ls_rhythmic)
+    workbench_settings = dict(workbench_settings or {})
     import numpy as np
 
     from . import qc, roi, segmentation, store
@@ -426,7 +432,7 @@ def run_controls(source, *, output_dir=None, output_name=None,
         params = {"channels": dict(assignment), "ndecoy": int(ndecoy),
                   "decoy_p": float(decoy_p), "decoy_seed": int(decoy_seed),
                   "regions": sorted(regions),
-                  "ls_pmin": float(ls_pmin), "ls_pmax": float(ls_pmax),
+                  "workbench_settings": workbench_settings,
                   "ls_rhythmic": float(ls_rhythmic)}
         folder = (Path(output_dir) if output_dir
                   else _tracing._default_output_dir(source, "_controls"))
@@ -443,7 +449,9 @@ def run_controls(source, *, output_dir=None, output_name=None,
                             alpha=decoy_p, seed=decoy_seed)
         control = instrumental_control(opened, regions, reference.off_tissue,
                                        times)
-        control.verdict = _verdict(control, period_range=(ls_pmin, ls_pmax),
+        interval_s = getattr(opened.meta, "frame_interval_s", None)
+        control.verdict = _verdict(control, workbench_settings=workbench_settings,
+                                   frame_interval_minutes=(float(interval_s) / 60.0 if interval_s else None),
                                    baseline_h=max(baselines),
                                    dluc_channel=dluc,
                                    rhythmic_power=ls_rhythmic)

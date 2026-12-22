@@ -134,9 +134,8 @@ def _resolved(action: str, params: Mapping[str, Any]) -> dict[str, Any]:
 
     The defaults come from the **function**, not from the catalogue. The two are
     not always the same: the catalogue records what the protocol script this was
-    copied from declared, and in a handful of places the package deliberately
-    settled somewhere else — ``run_controls`` searches 16-32 h where the engine
-    searched 15-40. A record has to say what ran, so it asks what ran. The
+    copied from declared, and the package can settle somewhere else. A record
+    has to say what ran, so it asks what ran. The
     catalogue is the fallback for an action whose target cannot be resolved,
     where something is better than nothing.
     """

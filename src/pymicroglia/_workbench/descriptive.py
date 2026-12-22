@@ -10,7 +10,7 @@ from .. import workbench as wb
 def daily_measures(hours: Sequence[float], values: Sequence[float], params: dict) -> dict:
     """Daily onset, offset and active duration from Workbench's public action."""
     config = wb.workbench_config(params, hours)
-    return dict(wb.cw.trace(hours, values).run('daily_measures', config=config).data)
+    return dict(wb.cell_trace(hours, values, params).run('daily_measures', config=config).data)
 
 def daily_profile_metrics(hours: Sequence[float], values: Sequence[float], params: dict) -> dict:
     """Workbench's M10/L5 contrast, timing and interdaily stability only.
@@ -19,18 +19,26 @@ def daily_profile_metrics(hours: Sequence[float], values: Sequence[float], param
     does not fit a cosine, search a period, or invoke the full analysis action.
     These are fixed 24-hour summaries, independent of period-fit settings.
     """
-    bin_hours = float(params.get('bin_hours', 1.0))
-    if not np.isfinite(bin_hours) or bin_hours <= 0 or (not np.isclose(24 / bin_hours, round(24 / bin_hours))):
-        raise ValueError('daily-profile bin_hours must divide a 24-hour day')
-    config = wb.workbench_config(params, hours)
-    config['bin_minutes'] = int(round(bin_hours * 60))
-    return dict(wb.cw.trace(hours, values).run('nonparametric', config=config).data)
+    config = _binned_config(params, hours)
+    return dict(wb.cell_trace(hours, values, params).run('nonparametric', config=config).data)
 
-def cosinor(hours: Sequence[float], values: Sequence[float], period_hours: float, reference_level: float | None=None) -> dict[str, Any]:
+
+def _binned_config(params: dict, hours: Sequence[float]) -> dict:
+    """The resolved config, with ``bin_hours`` as the bin when the caller set one."""
+    config = wb.workbench_config(params, hours)
+    if params.get('bin_hours') is None:
+        return config
+    bin_hours = float(params['bin_hours'])
+    if not np.isfinite(bin_hours) or bin_hours <= 0 or (not np.isclose(24 / bin_hours, round(24 / bin_hours))):
+        raise ValueError(f'rhythms bin_hours must divide a 24-hour day, and {bin_hours!r} does not')
+    config['bin_minutes'] = int(round(bin_hours * 60))
+    return config
+
+def cosinor(hours: Sequence[float], values: Sequence[float], period_hours: float, reference_level: float | None=None, *, settings: dict | None=None) -> dict[str, Any]:
     """Fit one fixed-period cosine through Circadian Workbench's public API."""
     if len(hours) < 4:
         return {}
-    result = dict(wb.cw.trace(hours, values, name='cell trace').cosinor(period_hours=float(period_hours)).data)
+    result = dict(wb.cell_trace(hours, values, settings).fit_cosinor(float(period_hours), settings=settings).data)
     mesor = result.get('mesor')
     amplitude = result.get('amplitude')
     if amplitude is None:
@@ -56,13 +64,13 @@ def descriptive_cosinor_fitted_values(hours: Sequence[float], values: Sequence[f
     return wb.cw.display_values.cosinor_values(time,mesor=mesor,amplitude=amplitude,
         acrophase_hours=acrophase,period_hours=float(period_hours))
 
-def phase_summary(peak_hours: Sequence[float], period_hours: float) -> dict[str, Any]:
+def phase_summary(peak_hours: Sequence[float], period_hours: float, *, settings: dict | None=None) -> dict[str, Any]:
     """Summarize phase concentration through Workbench's public phase caller."""
     finite = np.asarray(peak_hours, dtype=float)
     finite = finite[np.isfinite(finite)]
     if len(finite) < 3:
         return {}
-    result = dict(wb.cw.phases(finite.tolist(), period_hours=float(period_hours)).summary(label='cells').data)
+    result = dict(wb.cw.phases(finite.tolist(), period_hours=float(period_hours)).summary(label='cells', settings=settings).data)
     if result.get('status') != 'ok':
         return {}
     return {'cells': int(result['n']), 'vector_length': wb._number_or_nan(result.get('resultant_length')), 'mean_peak_hour': wb._number_or_nan(result.get('mean_hours')), 'rayleigh_p_value': wb._number_or_nan(result.get('p_value')), 'workbench_version': wb.WORKBENCH_VERSION}
@@ -81,15 +89,10 @@ def _daily_summary(days: Sequence[dict[str, Any]], key: str, *, mean: bool=False
 
 def nonparametric(hours: Sequence[float], values: Sequence[float], params: dict) -> dict[str, Any]:
     """Return the nonparametric and active-phase block from Workbench actions."""
-    bin_hours = float(params['bin_hours'])
-    bins_per_day = 24.0 / bin_hours if bin_hours > 0 else 0.0
-    if bin_hours <= 0 or abs(bins_per_day - round(bins_per_day)) > 1e-09:
-        raise ValueError(f'rhythms bin_hours must divide a 24-hour day, and {bin_hours!r} does not')
     if float(params.get('low_window_hours', 5.0)) != 5.0 or float(params.get('high_window_hours', 10.0)) != 10.0:
         raise ValueError('Circadian Workbench defines the nonparametric windows as L5 and M10; low_window_hours must be 5 and high_window_hours must be 10')
-    trace = wb.cw.trace(hours, values, name='cell trace')
-    config = wb.workbench_config(params, hours)
-    config['bin_minutes'] = int(round(bin_hours * 60.0))
+    trace = wb.cell_trace(hours, values, params)
+    config = _binned_config(params, hours)
     metrics = dict(trace.run('nonparametric', config=config).data)
     daily = dict(trace.run('daily_measures', config=config).data)
     days = list(daily.get('days', []))

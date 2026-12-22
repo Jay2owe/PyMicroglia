@@ -965,8 +965,8 @@ _SEGMENT_KEEPS = _BACKGROUND_KEEPS | {
 _ROI_KEEPS: set[str] = set()
 _TRACES_KEEPS = {"ring_in", "ring_out", "ring_wide", "ring_min",
                  "smooth_display", "poly_edge_h"}
-_CONTROLS_KEEPS = {"ndecoy", "decoy_p", "ls_pmin", "ls_pmax", "ls_rhythmic"}
-_RHYTHM_KEEPS = {"ls_pmin", "ls_pmax", "ls_n", "ls_rhythmic"}
+_CONTROLS_KEEPS = {"ndecoy", "decoy_p", "ls_rhythmic"}
+_RHYTHM_KEEPS = {"ls_rhythmic"}
 
 #: ``run_trace_panel_figure.ps1`` declares the packages it hunts for before
 #: handing off to Python. That is the wrapper's environment check, not a

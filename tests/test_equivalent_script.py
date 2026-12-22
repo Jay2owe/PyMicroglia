@@ -202,17 +202,22 @@ def test_the_script_names_every_default_that_was_in_force():
     assert defaulted <= written, f"late-bound after replay: {sorted(defaulted - written)}"
 
 
-def test_the_defaults_come_from_the_function_not_from_the_catalogue():
-    """The two disagree in a handful of places, and the record must say what ran.
+def test_the_defaults_come_from_the_function_not_from_the_catalogue(monkeypatch):
+    """The two can disagree, and the record must say what ran.
 
-    ``run_controls`` searches 16-32 h; the engine it was copied from searched
-    15-40, and that is the number the catalogue still documents. A script built
-    from the catalogue would replay a different analysis.
+    The catalogue records what the protocol script declared; the function is
+    what runs. A script built from the catalogue would replay a different
+    analysis, so a catalogue default that differs is ignored.
     """
+    original = catalogue.action
+    entry = original("run_controls")
+    patched = {**entry, "defaults": {**entry["defaults"], "ndecoy": 7}}
+    monkeypatch.setattr(catalogue, "action",
+                        lambda name: patched if name == "run_controls" else original(name))
     resolved = recording._resolved("run_controls", {"source": AWKWARD})
-    assert resolved["ls_pmin"] == 16.0
-    assert resolved["ls_pmax"] == 32.0
-    assert catalogue.action("run_controls")["defaults"]["ls_pmin"] == 15.0
+    assert resolved["ndecoy"] == 300
+    assert resolved["workbench_settings"] is None
+    assert resolved["ls_rhythmic"] is None
 
 
 def test_a_stored_script_does_not_move_when_a_default_moves(monkeypatch):

@@ -213,7 +213,9 @@ def _control(prepared: Prepared, measured: Measured, regions,
         prepared.windowed(), regions["masks"],
         measured.regions["off_tissue"], prepared.times_h)
     verdict = _controls._verdict(
-        result, period_range=(settings["ls_pmin"], settings["ls_pmax"]),
+        result, workbench_settings=settings["workbench_settings"],
+        frame_interval_minutes=(float(prepared.frame_interval_h) * 60.0
+                                if prepared.frame_interval_h else None),
         rhythmic_power=settings["ls_rhythmic"],
         baseline_h=max(settings["baselines"]),
         dluc_channel=int(prepared.channels.get("dluc") or 0))
@@ -442,8 +444,8 @@ def run(source=None, *, output_dir=None, output_name=None,
         roi_dice_min: float = _roi.ROI_DICE_MIN,
         # --- the instrumental control and rhythmicity
         skip_control: bool = False,
-        ls_pmin: float = 15.0, ls_pmax: float = 40.0, ls_n: int = 800,
-        ls_rhythmic: float = 0.5,
+        workbench_settings: Mapping[str, Any] | None = None,
+        ls_rhythmic: float | None = None,
         # --- the learned single-frame mask, off unless asked for
         learned_mask: bool = False,
         learned_mask_weights=None,
@@ -518,8 +520,10 @@ def run(source=None, *, output_dir=None, output_name=None,
         "ndecoy": ndecoy, "decoy_p": decoy_p, "seed": seed,
         "roi_smooth": roi_smooth, "roi_area_lo": roi_area_lo,
         "roi_area_hi": roi_area_hi, "roi_dice_min": roi_dice_min,
-        "skip_control": skip_control, "ls_pmin": ls_pmin, "ls_pmax": ls_pmax,
-        "ls_n": ls_n, "ls_rhythmic": ls_rhythmic,
+        "skip_control": skip_control,
+        "workbench_settings": dict(workbench_settings or {}),
+        "ls_rhythmic": (_controls.DEFAULT_RHYTHMIC_POWER if ls_rhythmic is None
+                        else float(ls_rhythmic)),
     }
     if not settings["baselines"] or any(v <= 0 for v in settings["baselines"]):
         raise ValueError("baselines must be one or more positive hours")

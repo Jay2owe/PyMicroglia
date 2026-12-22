@@ -14,7 +14,7 @@ def resolve_analysis_options(params: dict, option: Any) -> dict[str, Any]:
     beside the gateway prevents individual plots from assigning different
     meanings or inheritance rules to the same controls.
     """
-    inherited = dict(params)
+    inherited = wb.rhythm_params(dict(params))
 
     def choose(name: str, fallback: Any) -> Any:
         value = option(name)
@@ -114,7 +114,11 @@ def detrend_settings(params: dict | None=None, *, method: str | None=None, windo
     return {'detrend': requested, 'detrend_window_hours': window, 'detrend_polynomial_degree': degree, 'detrend_min_valid_fraction': valid_fraction, 'detrend_bandwidth_hours': bandwidth, 'detrend_low_cut_hours': low_cut, 'detrend_high_cut_hours': high_cut, 'detrend_filter_order': order, 'detrend_lowess_fraction': lowess_share, 'detrend_lowess_iterations': lowess_passes, 'detrend_asls_smoothness': smoothness, 'detrend_asls_asymmetry': asymmetry, 'detrend_asls_iterations': asls_passes}
 
 def workbench_config(params: dict, hours: Sequence[float], *, detrend: str | None=None, detrend_window_hours: float | None=None, methods: Sequence[str] | None=None) -> dict[str, Any]:
-    """Map the rhythm-module settings onto Circadian Workbench's config."""
+    """Map the rhythm-module settings onto Circadian Workbench's config.
+
+    Nothing is overwritten: ``params['workbench_config']`` reaches Workbench as
+    given, and the bin is left to Workbench (the frame interval) unless set.
+    """
     low, high = params['period_search_hours']
     chosen = list(methods if methods is not None else params['period_methods'])
     primary = str(params['primary_rhythm_test'])
@@ -129,7 +133,33 @@ def workbench_config(params: dict, hours: Sequence[float], *, detrend: str | Non
             raise ValueError(f'primary_rhythm_test {primary!r} cannot call a trace rhythmic; choose one of ' + ', '.join(wb.SIGNIFICANCE_METHODS))
         if estimator not in chosen:
             raise ValueError(f'period_estimation_method {estimator!r} is not in period_methods')
-    detrending = wb.detrend_settings(params, method=detrend, window_hours=detrend_window_hours)
-    overrides = dict(params.get('workbench_config') or {})
-    overrides.update({'period_hours': float(params['fixed_period_hours']), 'period_min_hours': float(low), 'period_max_hours': float(high), 'bin_minutes': max(1, int(round(wb.sample_interval_minutes(hours)))), 'periodogram_alpha': float(params['rhythmic_alpha']), 'jtk_alpha': float(params['rhythmic_alpha']), 'period_detrend': detrending['detrend'], 'period_detrend_window_hours': detrending['detrend_window_hours'], 'period_detrend_polynomial_degree': detrending['detrend_polynomial_degree'], 'period_detrend_min_valid_fraction': detrending['detrend_min_valid_fraction'], 'period_detrend_bandwidth_hours': detrending['detrend_bandwidth_hours'], 'period_detrend_low_cut_hours': detrending['detrend_low_cut_hours'], 'period_detrend_high_cut_hours': detrending['detrend_high_cut_hours'], 'period_detrend_filter_order': detrending['detrend_filter_order'], 'period_detrend_lowess_fraction': detrending['detrend_lowess_fraction'], 'period_detrend_lowess_iterations': detrending['detrend_lowess_iterations'], 'period_detrend_asls_smoothness': detrending['detrend_asls_smoothness'], 'period_detrend_asls_asymmetry': detrending['detrend_asls_asymmetry'], 'period_detrend_asls_iterations': detrending['detrend_asls_iterations'], 'period_method': estimator if estimator in chosen else chosen[0], 'period_methods': chosen, 'jtk_periods': list(params['jtk_periods']), 'ejtk_permutations': int(params['ejtk_permutations']), 'jtk_correction': str(params['jtk_correction']), 'jtk_seed': int(params['jtk_seed']), 'onset_off_hours': float(params.get('onset_off_hours', 6.0)), 'onset_on_hours': float(params.get('onset_on_hours', 6.0)), 'onset_threshold_percent': float(params.get('onset_threshold_percent', 80.0))})
-    return dict(wb.cw.call('normalize_config', config=overrides).data)
+    detrending = wb.detrend_settings(params)
+    # A setting under this package's name reaches Workbench only when it differs
+    # from its default, which is Workbench's own; then the caller's Workbench
+    # settings by Workbench's names, which win; then this call's explicit
+    # arguments (an already-detrended trace says detrend='none').
+    defaults = {**wb.PERIOD_ANALYSIS_DEFAULTS, **wb.DETREND_DEFAULTS}
+    config = {}
+    if [float(low), float(high)] != [float(v) for v in defaults['period_search_hours']]:
+        config.update(period_min_hours=float(low), period_max_hours=float(high))
+    for ours, theirs in wb.LEGACY_WORKBENCH_KEYS:
+        source = detrending if ours.startswith('detrend') else params
+        if source.get(ours) is not None and source[ours] != defaults.get(ours):
+            config[theirs] = deepcopy(source[ours])
+    picked = estimator if estimator in chosen else chosen[0]
+    if picked != defaults['period_estimation_method']:
+        config['period_method'] = picked
+    if chosen != list(defaults['period_methods']):
+        config['period_methods'] = chosen
+    config.update(deepcopy(dict(params.get('workbench_config') or {})))
+    if methods is not None:
+        config['period_methods'] = chosen
+    if detrend is not None:
+        config['period_detrend'] = detrend
+    if detrend_window_hours is not None:
+        config['period_detrend_window_hours'] = float(detrend_window_hours)
+    resolved = dict(wb.cw.call('normalize_config', config=config).data)
+    if 'bin_minutes' not in config:
+        # Unset, the bin is Workbench's imaging default: the frame interval.
+        resolved.pop('bin_minutes', None)
+    return resolved

@@ -682,15 +682,14 @@
         "overwrite",
         "ndecoy",
         "decoy_p",
-        "ls_pmin",
-        "ls_pmax",
         "ls_rhythmic",
         "channels",
         "labels",
         "regions",
         "decoy_seed",
         "baselines",
-        "reuse"
+        "reuse",
+        "workbench_settings"
       ],
       "defaults": {
         "source": null,
@@ -699,9 +698,7 @@
         "overwrite": false,
         "ndecoy": 300,
         "decoy_p": 0.05,
-        "ls_pmin": 15.0,
-        "ls_pmax": 40.0,
-        "ls_rhythmic": 0.5,
+        "ls_rhythmic": null,
         "channels": null,
         "labels": null,
         "regions": null,
@@ -710,7 +707,8 @@
           24.0,
           48.0
         ],
-        "reuse": true
+        "reuse": true,
+        "workbench_settings": null
       },
       "method_version": "",
       "source": [
@@ -729,9 +727,6 @@
         "output_dir",
         "output_name",
         "overwrite",
-        "ls_pmin",
-        "ls_pmax",
-        "ls_n",
         "ls_rhythmic",
         "extra",
         "traces",
@@ -741,32 +736,29 @@
         "period_method",
         "preset",
         "significance_method",
-        "period_config",
-        "bin_minutes",
         "fit_cosinor",
-        "reuse"
+        "reuse",
+        "workbench_settings",
+        "frame_interval_minutes"
       ],
       "defaults": {
         "source": null,
         "output_dir": null,
         "output_name": null,
         "overwrite": false,
-        "ls_pmin": 15.0,
-        "ls_pmax": 40.0,
-        "ls_n": 800,
-        "ls_rhythmic": 0.5,
+        "ls_rhythmic": null,
         "extra": null,
         "traces": null,
         "control": null,
         "times_h": null,
         "labels": null,
-        "period_method": "lomb",
+        "period_method": null,
         "preset": null,
         "significance_method": null,
-        "period_config": null,
-        "bin_minutes": 30,
         "fit_cosinor": true,
-        "reuse": true
+        "reuse": true,
+        "workbench_settings": null,
+        "frame_interval_minutes": null
       },
       "method_version": "",
       "source": [
@@ -1262,9 +1254,6 @@
         "dluc_video_temporal",
         "dluc_video_spatial",
         "dluc_video_noise_pct",
-        "ls_pmin",
-        "ls_pmax",
-        "ls_n",
         "ls_rhythmic",
         "roi_smooth",
         "roi_area_lo",
@@ -1307,7 +1296,8 @@
         "learned_mask_weights",
         "learned_mask_cut",
         "learned_mask_window_h",
-        "learned_mask_threads"
+        "learned_mask_threads",
+        "workbench_settings"
       ],
       "defaults": {
         "source": null,
@@ -1344,10 +1334,7 @@
         "dluc_video_temporal": 7,
         "dluc_video_spatial": 1.6,
         "dluc_video_noise_pct": 98.0,
-        "ls_pmin": 15.0,
-        "ls_pmax": 40.0,
-        "ls_n": 800,
-        "ls_rhythmic": 0.5,
+        "ls_rhythmic": null,
         "roi_smooth": 4.0,
         "roi_area_lo": 0.04,
         "roi_area_hi": 0.4,
@@ -1395,7 +1382,8 @@
         "learned_mask_weights": null,
         "learned_mask_cut": null,
         "learned_mask_window_h": null,
-        "learned_mask_threads": 0
+        "learned_mask_threads": 0,
+        "workbench_settings": null
       },
       "method_version": "",
       "source": [
@@ -38819,31 +38807,10 @@
       "description": "Locator."
     },
     {
-      "name": "ls_n",
-      "type": "int",
-      "units": "-",
-      "description": "periods tested across the band",
-      "required": false
-    },
-    {
-      "name": "ls_pmax",
-      "type": "float",
-      "units": "-",
-      "description": "upper edge of that band, hours",
-      "required": false
-    },
-    {
-      "name": "ls_pmin",
-      "type": "float",
-      "units": "-",
-      "description": "Lomb-Scargle search band, hours",
-      "required": false
-    },
-    {
       "name": "ls_rhythmic",
       "type": "float",
       "units": "-",
-      "description": "LS power above which a trace counts as rhythmic",
+      "description": "LS power above which a trace counts as rhythmic; unset is Auto-Organotypic's calibrated threshold",
       "required": false
     },
     {
@@ -41515,6 +41482,13 @@
       "units": "-",
       "required": false,
       "description": "Accepted for compatibility with the engine's --work flag and not used: the registered arrays are keyed artefacts in the project's own PixelStore, which is already capped and already evicts."
+    },
+    {
+      "name": "workbench_settings",
+      "type": "mapping",
+      "units": "-",
+      "required": false,
+      "description": "Circadian Workbench settings by name (band, bin, detrend and the rest), passed through unchanged; unset ones are Workbench's defaults and the bin is the frame interval."
     },
     {
       "name": "workers",

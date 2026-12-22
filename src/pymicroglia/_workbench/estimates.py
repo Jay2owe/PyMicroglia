@@ -8,7 +8,7 @@ from .. import workbench as wb
 
 def estimate_trace(hours: Sequence[float], values: Sequence[float], params: dict, *, methods: Sequence[str] | None=None, detrend: str | None=None, detrend_window_hours: float | None=None) -> dict[str, Any]:
     """Run the requested Circadian Workbench period methods on one cell trace."""
-    trace = wb.cw.trace(hours, values, name='cell trace')
+    trace = wb.cell_trace(hours, values, params)
     config = wb.workbench_config(params, hours, detrend=detrend, detrend_window_hours=detrend_window_hours, methods=methods)
     completed = trace.compare_periods(list(methods) if methods else None, settings=config)
     comparison = completed.data
@@ -34,7 +34,7 @@ def estimate_trace(hours: Sequence[float], values: Sequence[float], params: dict
 
 def estimate_one(hours: Sequence[float], values: Sequence[float], params: dict, method: str, *, detrend: str | None=None, detrend_window_hours: float | None=None, capture_details: bool=False) -> dict[str, Any]:
     """One method through the same public workbench estimator used above."""
-    trace = wb.cw.trace(hours, values, name='cell trace')
+    trace = wb.cell_trace(hours, values, params)
     config = wb.workbench_config(params, hours, detrend=detrend, detrend_window_hours=detrend_window_hours, methods=[method])
     completed = trace.period(method, settings=config)
     payload = completed.data

@@ -55,17 +55,19 @@ def test_a_parameter_table_carries_the_default_the_code_applies(generator,
                                                                 registry):
     """Not the one the protocol declared, where the two differ.
 
-    ``run_controls`` searches 16-32 h; the engine it was copied from searched
-    15-40. An agent reads this table immediately before passing an argument, so
-    it has to say what will happen.
+    An agent reads this table immediately before passing an argument, so it
+    has to say what will happen: the period band is Circadian Workbench's,
+    reached through ``workbench_settings``, and no band of this package's own
+    is offered.
     """
     block = _block(generator, registry)
     section = block.split("### `run_controls`")[1].split("### `")[0]
 
-    assert "| `ls_pmin` |" in section
-    assert "`16.0`" in section
-    assert "`15.0`" not in section
-    assert live_defaults("run_controls")["ls_pmin"] == 16.0
+    assert "| `workbench_settings` |" in section
+    assert "| `ls_pmin` |" not in section
+    assert "`300`" in section
+    assert live_defaults("run_controls")["ndecoy"] == 300
+    assert live_defaults("run_controls")["workbench_settings"] is None
 
 
 def test_the_generator_produces_a_change_when_the_registry_moves(generator,

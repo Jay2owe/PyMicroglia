@@ -48,7 +48,7 @@ from pymicroglia.measure.defaults import MICROGLIA_STATE_METRICS
 from pymicroglia.measure.declare import Column, Output, derived
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
-METHOD_VERSION = "2026-09-21-recurrence-v1"
+METHOD_VERSION = "2026-12-22-recurrence-workbench-defaults"
 
 DEFAULTS = {
     **workbench.DETREND_DEFAULTS,

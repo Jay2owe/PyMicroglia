@@ -12,7 +12,13 @@ DEFAULT_REPORTER_MEAN_FRAMES = 3
 def centered_frame_mean(values: np.ndarray, frames: np.ndarray, *,
                         window: int = DEFAULT_REPORTER_MEAN_FRAMES
                         ) -> np.ndarray:
-    """Mean full consecutive native-frame windows without bridging missing masks."""
+    """Mean full consecutive native-frame windows without bridging missing masks.
+
+    Computed by Circadian Workbench's ``filter_trace`` (moving mean) on the
+    frame-index clock: a frame keeps a value only when every frame of its
+    centred window is present and consecutive, so the ends and the frames
+    beside a gap stay missing.
+    """
     source = np.asarray(values, dtype=float)
     indices = np.asarray(frames, dtype=int)
     if source.shape != indices.shape:
@@ -21,12 +27,8 @@ def centered_frame_mean(values: np.ndarray, frames: np.ndarray, *,
         raise ValueError("window must be a positive odd frame count")
     if len(indices) > 1 and np.any(np.diff(indices) <= 0):
         raise ValueError("native frame indices must increase")
-    result = np.full(source.shape, np.nan, dtype=float)
-    radius = window // 2
-    for center in range(radius, len(source) - radius):
-        start = center - radius
-        stop = center + radius + 1
-        segment = source[start:stop]
-        if np.isfinite(segment).all() and np.all(np.diff(indices[start:stop]) == 1):
-            result[center] = float(np.mean(segment))
-    return result
+    if not len(source):
+        return np.full(source.shape, np.nan, dtype=float)
+    from .. import workbench
+
+    return workbench.frame_window_mean(source, indices, window)

@@ -13,7 +13,7 @@ from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, derived
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
-METHOD_VERSION = "2026-09-21-coupling-v1"
+METHOD_VERSION = "2026-12-22-coupling-workbench-defaults"
 
 
 DEFAULTS = {
@@ -36,11 +36,13 @@ DEFAULTS = {
 
 def _parameters(context: MeasurementContext) -> dict:
     """Coupling settings after inheriting the main rhythm analysis choices."""
-    params = {
+    params = workbench.rhythm_params({
         **DEFAULTS,
         **context.module_params("rhythms"),
         **context.module_params("coupling"),
-    }
+    })
+    if context.scale.minutes_per_frame and "frame_interval_minutes" not in params:
+        params["frame_interval_minutes"] = float(context.scale.minutes_per_frame)
     return {**params, **workbench.detrend_settings(params)}
 
 

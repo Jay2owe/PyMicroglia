@@ -52,10 +52,16 @@ def normalize_trace(hours: Sequence[float], values: Sequence[float], method: str
     return {**data, 'source': 'circadian_workbench.analysis.normalize_profile'}
 
 def detrend_trace(hours: Sequence[float], values: Sequence[float], params: dict, *, method: str | None=None, window_hours: float | None=None) -> dict[str, Any]:
-    """Detrend through Circadian Workbench and keep its audit metadata."""
-    detrending = wb.detrend_settings(params, method=method, window_hours=window_hours)
-    caller = wb.cw.trace(hours, values)
-    completed = caller.detrend(method=detrending['detrend'], window_hours=detrending['detrend_window_hours'], polynomial_degree=detrending['detrend_polynomial_degree'], min_valid_fraction=detrending['detrend_min_valid_fraction'], bandwidth_hours=detrending['detrend_bandwidth_hours'], low_cut_hours=detrending['detrend_low_cut_hours'], high_cut_hours=detrending['detrend_high_cut_hours'], filter_order=detrending['detrend_filter_order'], lowess_fraction=detrending['detrend_lowess_fraction'], lowess_iterations=detrending['detrend_lowess_iterations'], asls_smoothness=detrending['detrend_asls_smoothness'], asls_asymmetry=detrending['detrend_asls_asymmetry'], asls_iterations=detrending['detrend_asls_iterations'])
+    """Detrend through Circadian Workbench and keep its audit metadata.
+
+    Every ``period_detrend_*`` setting reaches Workbench through the resolved
+    config; ``method`` and ``window_hours`` override it for this call.
+    """
+    # Callers often pass only the detrend settings; the rest are Workbench's.
+    config = wb.workbench_config({**wb.PERIOD_ANALYSIS_DEFAULTS, **dict(params)}, hours,
+                                 detrend=method, detrend_window_hours=window_hours)
+    caller = wb.cell_trace(hours, values, params)
+    completed = caller.detrend(method=config['period_detrend'], settings=config)
     data = deepcopy(completed.data)
     data['workbench_processed_trace'] = deepcopy(data['processed_trace'])
     data['processed_trace'] = wb._processed_trace_in_input_time(caller, completed)

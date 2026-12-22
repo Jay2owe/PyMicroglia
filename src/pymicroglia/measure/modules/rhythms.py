@@ -41,7 +41,7 @@ from pymicroglia.measure.defaults import MICROGLIA_METRICS
 from pymicroglia.measure.declare import Column, Output, derived
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
-METHOD_VERSION = "2026-10-10-rhythms-asls-default"
+METHOD_VERSION = "2026-12-22-rhythms-workbench-defaults"
 
 DEFAULTS = {
     "metrics": list(MICROGLIA_METRICS),
@@ -71,15 +71,9 @@ DEFAULTS = {
     # Window lengths are the actigraphy conventions and are settings rather
     # than constants: a 30-minute frame interval makes M10 twenty frames, and
     # a dataset imaged every 5 minutes would make it 120.
-    "bin_hours": 1.0,               # the folded day's resolution
+    "bin_hours": None,              # the folded day's resolution; None is Workbench's bin
     "high_window_hours": 10.0,      # M10
     "low_window_hours": 5.0,        # L5
-    # ClockLab's onset template: how much quiet has to sit before a candidate
-    # hour and how much activity after it, and where the line between the two
-    # is drawn. 80 means the threshold sits at the 20th percentile.
-    "onset_off_hours": 6.0,
-    "onset_on_hours": 6.0,
-    "onset_threshold_percent": 80.0,
     "min_days_for_stability": 3.0,
 }
 
@@ -298,7 +292,10 @@ WRITES = (
     writes=WRITES,
 )
 def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, pd.DataFrame]:
-    params = {**DEFAULTS, **context.module_params("rhythms")}
+    params = workbench.rhythm_params({**DEFAULTS, **context.module_params("rhythms")})
+    if context.scale.minutes_per_frame and "frame_interval_minutes" not in params:
+        params["frame_interval_minutes"] = float(context.scale.minutes_per_frame)
+    settings = dict(params.get("workbench_config") or {})
     metrics = [m for m in params["metrics"] if m in cell_frame.columns]
     fixed_period = float(params["fixed_period_hours"])
     min_observations = int(params["min_observations"])
@@ -437,7 +434,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
                     ) if "lomb" in configured_methods else {}
                 )
                 null_cosinor = (
-                    cosinor(fitted_hours, fake, fixed_period)
+                    cosinor(fitted_hours, fake, fixed_period, settings=settings)
                     if descriptive_cosinor else {}
                 )
                 if primary_null.get("status") != "ok":
@@ -498,7 +495,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
                 row.update(nonparametric(hours, values, params))
             if descriptive_cosinor:
                 row.update(cosinor(
-                    fitted_hours, fitted_values, fixed_period, reference
+                    fitted_hours, fitted_values, fixed_period, reference, settings=settings
                 ))
             lomb = by_method.get("lomb")
             if lomb is not None:
@@ -512,7 +509,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
                     {
                         f"free_{key}": value
                         for key, value in cosinor(
-                            fitted_hours, fitted_values, best_period, reference
+                            fitted_hours, fitted_values, best_period, reference, settings=settings
                         ).items()
                     }
                 )
@@ -559,7 +556,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
             phase_fraction = pd.to_numeric(
                 subset["best_phase_fraction"], errors="coerce"
             ).to_numpy(float)
-            result = rayleigh(phase_fraction, 1.0)
+            result = rayleigh(phase_fraction, 1.0, settings=settings)
             if result:
                 mean_fraction = result.pop("mean_peak_hour")
                 reference_period = float(pd.to_numeric(

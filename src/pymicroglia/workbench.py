@@ -21,7 +21,7 @@ from typing import Any, Sequence
 import numpy as np
 import pandas as pd
 
-from .baseline_defaults import DEFAULT_DETREND_METHOD, FFT_COMPONENT_DETRENDS
+from .baseline_defaults import FFT_COMPONENT_DETRENDS
 
 import circadian_workbench as cw
 _test_components = cw.component_significance.test_components
@@ -216,57 +216,68 @@ DETREND_METHODS: tuple[str, ...] = tuple(
     + sorted(set(_DETREND_ALLOWED) - set(_PREFERRED_DETREND_ORDER))
 )
 
-# Default for fresh microglial rhythm analyses and measured-cell displays.
-# Explicit saved recipes continue to supply their own detrending choice.
-# Explicit compatibility values for existing measurement workflows, not a
-# second default registry for the uniform trace entrance above.
-DETREND_DEFAULTS: dict[str, Any] = {
-    "detrend": DEFAULT_DETREND_METHOD,
-    "detrend_window_hours": 24.0,
-    "detrend_polynomial_degree": 3,
-    "detrend_min_valid_fraction": 0.5,
-    "detrend_bandwidth_hours": None,
-    "detrend_low_cut_hours": 45.0,
-    "detrend_high_cut_hours": 4.0,
-    "detrend_filter_order": 2,
-    "detrend_lowess_fraction": None,
-    "detrend_lowess_iterations": 3,
-    "detrend_asls_smoothness": 1_000_000.0,
-    "detrend_asls_asymmetry": 0.01,
-    "detrend_asls_iterations": 10,
+#: Circadian Workbench's own defaults, read from its settings catalogue. Every
+#: rhythm setting below is a view of one of these; none is chosen here.
+WORKBENCH_DEFAULTS: dict[str, Any] = {
+    row["key"]: deepcopy(row.get("default"))
+    for row in cw.describe("estimate_period")["config_arguments"]
 }
 
-# Shared by the main rhythms module and any other module that estimates a
-# period. Keeping this beside the adapter prevents a coupling analysis or a new
-# figure from silently reverting to a different search or estimator.
+#: The detrend controls under this package's names, at Workbench's defaults.
+DETREND_DEFAULTS: dict[str, Any] = {
+    "detrend": WORKBENCH_DEFAULTS["period_detrend"],
+    **{f"detrend_{name}": WORKBENCH_DEFAULTS[f"period_detrend_{name}"]
+       for name in ("window_hours", "polynomial_degree", "min_valid_fraction", "bandwidth_hours",
+                    "low_cut_hours", "high_cut_hours", "filter_order", "lowess_fraction",
+                    "lowess_iterations", "asls_smoothness", "asls_asymmetry", "asls_iterations")},
+}
+
+#: The period controls under this package's names, at Workbench's defaults, plus
+#: the three this package owns: ``workbench_config`` (any Workbench setting by
+#: name), and the data-sufficiency gates ``min_observations`` and
+#: ``min_cycles_for_confident_period``.
 PERIOD_ANALYSIS_DEFAULTS: dict[str, Any] = {
-    "period_search_hours": [2.0, 48.0],
-    "period_methods": ["lomb", "chi_square", "f"],
-    "period_estimation_method": "lomb",
-    "primary_rhythm_test": "lomb",
-    "fixed_period_hours": 24.0,
+    "period_search_hours": [WORKBENCH_DEFAULTS["period_min_hours"], WORKBENCH_DEFAULTS["period_max_hours"]],
+    "period_methods": list(WORKBENCH_DEFAULTS["period_methods"]),
+    "period_estimation_method": WORKBENCH_DEFAULTS["period_method"],
+    "primary_rhythm_test": WORKBENCH_DEFAULTS["period_method"],
+    "fixed_period_hours": WORKBENCH_DEFAULTS["period_hours"],
     "workbench_config": {},
-    "jtk_periods": [4.0, 6.0, 8.0, 12.0, 16.0, 20.0, 24.0,
-                    28.0, 32.0, 36.0, 48.0],
-    "ejtk_permutations": 1000,
-    "jtk_correction": "none",
-    "jtk_seed": 20260901,
+    "jtk_periods": deepcopy(WORKBENCH_DEFAULTS["jtk_periods"]),
+    "ejtk_permutations": WORKBENCH_DEFAULTS["ejtk_permutations"],
+    "jtk_correction": WORKBENCH_DEFAULTS["jtk_correction"],
+    "jtk_seed": WORKBENCH_DEFAULTS["jtk_seed"],
     "min_observations": 24,
     "min_cycles_for_confident_period": 3.0,
-    "rhythmic_alpha": 0.05,
+    "rhythmic_alpha": WORKBENCH_DEFAULTS["periodogram_alpha"],
 }
 
+#: Pairs of (this package's name, Workbench's name) for the settings above that
+#: are one Workbench setting each; ``workbench_config`` wins over these.
+LEGACY_WORKBENCH_KEYS: tuple[tuple[str, str], ...] = (
+    ("fixed_period_hours", "period_hours"), ("period_estimation_method", "period_method"),
+    ("period_methods", "period_methods"), ("rhythmic_alpha", "periodogram_alpha"),
+    ("rhythmic_alpha", "jtk_alpha"), ("jtk_periods", "jtk_periods"),
+    ("ejtk_permutations", "ejtk_permutations"), ("jtk_correction", "jtk_correction"),
+    ("jtk_seed", "jtk_seed"), ("onset_off_hours", "onset_off_hours"),
+    ("onset_on_hours", "onset_on_hours"), ("onset_threshold_percent", "onset_threshold_percent"),
+    ("detrend", "period_detrend"),
+    *((f"detrend_{name}", f"period_detrend_{name}") for name in (
+        "window_hours", "polynomial_degree", "min_valid_fraction", "bandwidth_hours", "low_cut_hours",
+        "high_cut_hours", "filter_order", "lowess_fraction", "lowess_iterations", "asls_smoothness",
+        "asls_asymmetry", "asls_iterations")),
+)
+
 #: One option contract for every figure that performs a fresh period or rhythm
-#: analysis. The broad search and significance defaults are intentionally
-#: visible on every such figure; method and detrending choices inherit the
-#: run's ``rhythms`` module setting when unset.
+#: analysis. Unset (None) inherits the run's ``rhythms`` module setting, which
+#: is Workbench's default unless the run chose otherwise.
 CIRCADIAN_ANALYSIS_OPTION_DEFAULTS: dict[str, Any] = {
     "fit_method": None,
     "significance_method": None,
     "period_config": {},
-    "period_min_hours": 2.0,
-    "period_max_hours": 48.0,
-    "rhythmic_alpha": 0.05,
+    "period_min_hours": None,
+    "period_max_hours": None,
+    "rhythmic_alpha": None,
     "multiple_testing": "bh",
     "min_observations": 24,
     "min_cycles": 3.0,
@@ -296,6 +307,40 @@ def sample_interval_minutes(hours: Sequence[float]) -> float:
     if positive.size == 0:
         raise ValueError("a rhythm trace needs at least two distinct times")
     return float(np.median(positive) * 60.0)
+
+def cell_trace(hours: Sequence[float], values: Sequence[float], params: dict | None = None, *,
+               name: str = "cell trace"):
+    """One imaging trace for Workbench: its bin defaults to the frame interval.
+
+    ``params['frame_interval_minutes']`` is the interval the recording's
+    metadata reports; without it Workbench uses the timestamps' step.
+    """
+    interval = (params or {}).get("frame_interval_minutes")
+    return cw.trace(hours, values, name=name, imaging=True,
+                    frame_interval_minutes=None if interval is None else float(interval))
+
+
+DEFAULT_DETREND_METHOD = DETREND_DEFAULTS["detrend"]
+
+
+def rhythm_params(params: dict) -> dict:
+    """``params`` with each setting under this package's name showing the value
+    Workbench will use: a key in ``params['workbench_config']`` wins.
+
+    The search band, estimator, alpha and detrend recorded beside a result then
+    agree with the fit that produced it.
+    """
+    out = dict(params)
+    given = dict(out.get("workbench_config") or {})
+    if "period_min_hours" in given or "period_max_hours" in given:
+        low, high = out["period_search_hours"]
+        out["period_search_hours"] = [float(given.get("period_min_hours", low)),
+                                      float(given.get("period_max_hours", high))]
+    for ours, theirs in LEGACY_WORKBENCH_KEYS:
+        if theirs in given and theirs != "jtk_alpha":
+            out[ours] = deepcopy(given[theirs])
+    return out
+
 
 def selected_frame(hours: Sequence[float], values: Sequence[float]) -> cw.TraceData:
     """A cell trace in Circadian Workbench's public input shape."""
@@ -383,6 +428,26 @@ def filter_rhythm_trace(hours, values, filtering):
                 if key in {"method", "window_hours", "max_gap_hours", "min_observations"}}
     completed = cw.filter_trace(hours, values, filtering=settings)
     return {**deepcopy(completed.data), "workbench_run_record": deepcopy(completed.run_record)}
+
+
+def frame_window_mean(values, frames, window: int):
+    """Workbench's moving mean over ``window`` consecutive native frames.
+
+    The frame index is the clock: the window spans ``window - 1`` frames, a
+    step of more than one frame splits the trace, and a frame needs every
+    frame of its window to keep a value.
+    """
+    if window == 1:
+        return np.where(np.isfinite(values), np.asarray(values, float), np.nan)
+    # The module function, not the recorded action: this runs once per cell
+    # and measurement, and the measurement's own record covers it.
+    from circadian_workbench import trace_filters
+
+    filtered = trace_filters.filter_trace(
+        np.asarray(frames, float), np.asarray(values, float),
+        filtering={"method": "mean", "window_hours": float(window - 1),
+                   "max_gap_hours": 1.0, "min_observations": int(window)})
+    return np.asarray([np.nan if value is None else value for value in filtered["values"]], float)
 
 
 def restore_rhythm_fit(hours, values, fitted, params):

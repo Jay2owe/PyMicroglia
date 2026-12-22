@@ -29,6 +29,10 @@ When explaining a running analysis, verify its engine against the package's docu
 
 When Jamie has already named the cause of a signal (for example lipofuscin appearing in the Red channel), treat it as the working premise and test it directly against his controls; never re-present it as an open alternative or a new finding.
 
+## Analysis settings
+
+Every analysis setting is configurable on every surface: never hardcode, force or drop a caller's band, bin, detrend, correction or threshold; imaging bin size defaults to the metadata frame interval.
+
 ## graphify
 
 For exploratory single-cell rhythm analyses, use unadjusted per-trace p-values and do not apply multiple-comparison correction unless Jamie explicitly requests it.

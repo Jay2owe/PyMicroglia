@@ -371,14 +371,17 @@ def extract_traces(source, *, output_dir=None, output_name=None,
 
 def run_cell_period_pipeline(
     frames, mask, ring, *, hours, subtract_background=True,
-    method="fft_nlls", preset=None, period_range=(20, 28),
-    bin_minutes=None, detrend="auto", detrend_options=None,
-    normalize=None, normalize_options=None, output_csv=None,
+    workbench_settings=None, frame_interval_minutes=None, **options,
 ):
     """Fit a single cell from time-ordered image planes and elapsed hours.
 
     Subtract the local ring mean by default. The fit estimates a period,
-    without testing a cell against an instrumental control.
+    without testing a cell against an instrumental control. Everything else
+    is Circadian Workbench's ``run_period_pipeline``: ``workbench_settings``
+    and any of its keyword ``options`` (``method``, ``preset``,
+    ``period_range``, ``bin_minutes``, ``detrend`` and the rest) pass through
+    unchanged, and what is left unset is Workbench's default. The bin is the
+    frame interval unless set.
     """
     import numpy as np
     from .workbench import cw
@@ -401,8 +404,7 @@ def run_cell_period_pipeline(
     if len(hours) != len(raw):
         raise ValueError("Provide one elapsed time in hours per frame.")
     return cw.run_period_pipeline(
-        cw.trace(hours, corrected if subtract_background else raw),
-        method=method, preset=preset, period_range=period_range,
-        bin_minutes=bin_minutes, detrend=detrend, detrend_options=detrend_options,
-        normalize=normalize, normalize_options=normalize_options, output_csv=output_csv,
+        cw.trace(hours, corrected if subtract_background else raw, imaging=True,
+                 frame_interval_minutes=frame_interval_minutes),
+        settings=workbench_settings, **options,
     )

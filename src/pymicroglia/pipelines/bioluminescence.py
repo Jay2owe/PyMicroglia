@@ -52,6 +52,15 @@ STAGES: tuple[str, ...] = ("convert", "register", "cosmic_rays", "measure",
                            "display")
 
 
+def _frame_interval_minutes(source) -> float | None:
+    """The frame interval the recording's metadata states, in minutes."""
+    from .. import series as _series
+
+    with _series.open_series(source) as opened:
+        seconds = getattr(opened.meta, "frame_interval_s", None)
+    return float(seconds) / 60.0 if seconds else None
+
+
 def run(source, *, output_dir=None, output_name=None, overwrite: bool = False,
         registration_channel: int = _registration.DEFAULT_REGISTRATION_CHANNEL,
         signal_channel: int = _cosmic.rule.DEFAULT_SIGNAL_CHANNEL,
@@ -62,6 +71,7 @@ def run(source, *, output_dir=None, output_name=None, overwrite: bool = False,
         detrends: Sequence[str] = _tracing.DEFAULT_DETRENDS,
         display_filter: bool = True, hours_per_second: float = 12.0,
         segment: bool = True, test_rhythm: bool = True,
+        workbench_settings: Mapping[str, Any] | None = None,
         if_exists: str = "version", run_label=None, review=None,
         claim: str = "", reuse: bool = True) -> dict[str, Any]:
     """Register, clean, measure, and only then smooth for display.
@@ -72,6 +82,9 @@ def run(source, *, output_dir=None, output_name=None, overwrite: bool = False,
 
     ``display_filter=False`` skips the display branch entirely. Nothing else
     changes, because nothing else ever read it.
+
+    ``workbench_settings`` are Circadian Workbench settings for the rhythm
+    test; unset ones are Workbench's defaults, and the bin is the frame interval.
     """
     started = time.time()
     root = Path(output_dir) if output_dir else default_output_root(source)
@@ -158,7 +171,9 @@ def run(source, *, output_dir=None, output_name=None, overwrite: bool = False,
                     tested = _rhythm.test_rhythm(
                         outputs["cleaned"], traces=traces.processed,
                         times_h=traces.times_h, labels=traces.labels,
-                        output_dir=folder.path, reuse=reuse)
+                        output_dir=folder.path, reuse=reuse,
+                        workbench_settings=workbench_settings,
+                        frame_interval_minutes=_frame_interval_minutes(outputs["cleaned"]))
                     summary["rhythm"] = tested.as_dict() \
                         if hasattr(tested, "as_dict") else {}
             else:

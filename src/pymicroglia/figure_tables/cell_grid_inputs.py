@@ -82,8 +82,8 @@ def process(hours, values, frames, resolved, *, name='cell trace'):
         return mean, mean.copy(), ()
     if len(hours) < 2:
         raise workbench.cw.WorkbenchInputError('At least two native observations are needed for detrending')
-    interval = workbench.sample_interval_minutes(hours)
-    completed = workbench.cw.trace(hours, mean, name=name, settings={'bin_minutes': interval}).detrend(
+    # An imaging trace: Workbench bins at the native interval.
+    completed = workbench.cell_trace(hours, mean, name=name).detrend(
         resolved['detrend'], **resolved['detrend_options'])
     processed = np.asarray(completed.trace_data.values, float)
     if processed.shape != raw.shape:
