@@ -47,7 +47,7 @@ Zenodo record or lab copy. GitHub Pages and Read the Docs publish the guide from
    group's pytest commands from `architecture.yaml` directly and say so.
 3. The pinned dependency ranges must include the published versions used by
    the checks. PyMicroglia 0.7.0 requires Auto-Organotypic 0.12 and Circadian
-   Workbench 0.26, and Python 3.10 to 3.12 until a Workbench release runs on 3.13. The cell analysis grids use the Circadian Workbench
+   Workbench 0.26. The cell analysis grids use the Circadian Workbench
    `analysis_grid` API. Verify the user-facing surfaces before widening either
    range.
 4. Push-guard in push mode must be clean: the repository is public.
