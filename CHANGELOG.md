@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 - 2026-12-23
 
 Every rhythm setting now comes from Circadian Workbench. Pass any Workbench
 setting by name through `workbench_settings` (pipelines, controls and figures)
@@ -62,6 +62,11 @@ earlier result (pass it in `workbench_settings`):
   number moves.
 
 Workbench's changelog has the evidence for each.
+
+Dependencies: `circadian-workbench>=0.26.1,<0.27` and `Auto-Organotypic>=0.12.0,<0.13` (every
+extra that names it). Python 3.10 to 3.12 for now: Workbench 0.26.1 pins pandas 2.2.2, which has no
+Python 3.13 build. The cap is temporary: it goes in the first release after a Workbench version that
+runs on Python 3.13. pip on Python 3.13 installs 0.6.0.
 
 The full test suite already had 68 failing tests before the port began; they
 are listed in [docs/workbench-port-test-baseline.md](docs/workbench-port-test-baseline.md)

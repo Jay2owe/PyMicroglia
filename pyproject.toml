@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "PyMicroglia"
 description = "Microglial imaging analysis: registration, filtering, segmentation, tracing and figures, with a keyed artefact store"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.13"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 dynamic = ["version"]
@@ -29,7 +29,7 @@ dependencies = [
     # it, removing cosmic rays and the keyed artefact store all live there now,
     # and this package's own modules of those names are shims onto them. It is
     # floored rather than pinned because the two are developed together.
-    "Auto-Organotypic>=0.11.3,<0.12",
+    "Auto-Organotypic>=0.12.0,<0.13",
     "reprofig>=0.5.1",
     "numpy>=1.24",
     "tifffile>=2023.7",
@@ -41,7 +41,7 @@ dependencies = [
     # Imported inside functions where a module is read by ``describe``, so
     # the package root still imports without them.
     "pandas>=2.0",
-    "circadian-workbench>=0.20.1,<0.21",
+    "circadian-workbench>=0.26.1,<0.27",
     "scikit-image>=0.21",
     # The automatic Motion stage executes the isolated frozen engine bundled
     # in this wheel; these are its runtime dependencies.
@@ -64,16 +64,16 @@ states = ["scikit-learn>=1.3", "hmmlearn", "hdbscan", "threadpoolctl", "diptest"
 kit = []
 figure = []
 seg = []
-register = ["Auto-Organotypic[register]>=0.11.3,<0.12"]
+register = ["Auto-Organotypic[register]>=0.12.0,<0.13"]
 mask = ["torch>=2.0", "scikit-image>=0.21"]
-native = ["Auto-Organotypic[register,resources]>=0.11.3,<0.12", "torch>=2.0", "imageio-ffmpeg", "matplotlib==3.9.2", "analysis-kit>=0.1.0"]
+native = ["Auto-Organotypic[register,resources]>=0.12.0,<0.13", "torch>=2.0", "imageio-ffmpeg", "matplotlib==3.9.2", "analysis-kit>=0.1.0"]
 video = ["imageio-ffmpeg"]
 rhythm = []
 scn = []
 test = ["pytest>=8.0", "httpx2>=2"]
 ui = []
 desktop = []
-all = ["hmmlearn", "hdbscan", "threadpoolctl", "tslearn>=0.9,<1", "Auto-Organotypic[register,resources]>=0.11.3,<0.12", "torch>=2.0", "imageio-ffmpeg"]
+all = ["hmmlearn", "hdbscan", "threadpoolctl", "tslearn>=0.9,<1", "Auto-Organotypic[register,resources]>=0.12.0,<0.13", "torch>=2.0", "imageio-ffmpeg"]
 
 [project.scripts]
 pymicroglia = "pymicroglia.cli:main"
