@@ -60,6 +60,8 @@ earlier result (pass it in `workbench_settings`):
   gain a `drift_removal` column and its Methods paragraph names the drift removal
   applied before period estimation; settings records gain `detrend_scope`. No
   number moves.
+- Compiled FFT-NLLS step solve (0.26.2): the same results, faster; settings
+  records gain `nlls_biodare_solver_engine`.
 
 Workbench's changelog has the evidence for each.
 
