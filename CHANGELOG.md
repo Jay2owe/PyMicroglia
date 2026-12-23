@@ -56,9 +56,10 @@ earlier result (pass it in `workbench_settings`):
   Evenly spaced recordings are unchanged.
 - BioDare end points for `biodare_baseline` and `biodare_amp_baseline` continue a
   straight line and a 12-hour forecast (no setting restores the earlier one).
-- Drift removal is named on every record (0.26.1): Workbench's methods text gains
-  "No drift removal was applied before period estimation." (or the method that
-  was), and Workbench result tables gain a `drift_removal` column. No number moves.
+- Drift removal is named on Workbench's own outputs (0.26.1): its result tables
+  gain a `drift_removal` column and its Methods paragraph names the drift removal
+  applied before period estimation; settings records gain `detrend_scope`. No
+  number moves.
 
 Workbench's changelog has the evidence for each.
 
