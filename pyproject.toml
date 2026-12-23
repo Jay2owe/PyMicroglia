@@ -41,7 +41,7 @@ dependencies = [
     # Imported inside functions where a module is read by ``describe``, so
     # the package root still imports without them.
     "pandas>=2.0",
-    "circadian-workbench>=0.26.1,<0.27",
+    "circadian-workbench>=0.26.2,<0.27",
     "scikit-image>=0.21",
     # The automatic Motion stage executes the isolated frozen engine bundled
     # in this wheel; these are its runtime dependencies.
