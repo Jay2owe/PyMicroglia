@@ -255,6 +255,7 @@ PRODUCES = (
     Column("p_value", "Significance reported by this method", "p", "significant"),
     Column("significant", "Circadian Workbench significance verdict", "0 or 1", "rhythmic"),
     Column("status", "Whether this method returned an estimate", "status", "reference"),
+    Column("reason", "Why this method returned no estimate", "text", "reference"),
     Column("phase_reference", "Origin used for phase", "name", "reference"),
     Column("phase_units", "Units used for phase", "name", "reference"),
     Column("workbench_run_record_json", "Completed Workbench inputs, source identity and replay conditions", "JSON", "reference"),
