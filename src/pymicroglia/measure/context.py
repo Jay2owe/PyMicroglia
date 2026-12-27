@@ -227,4 +227,5 @@ class MeasurementContext:
         )
 
     def module_params(self, name: str) -> dict:
-        return dict(self.params.get(name, {}))
+        from .signal import resolve_light_settings
+        return resolve_light_settings(dict(self.params.get(name, {})))

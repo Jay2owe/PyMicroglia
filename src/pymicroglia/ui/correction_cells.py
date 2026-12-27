@@ -405,7 +405,7 @@ def _tower(rec, cells, lo=None, hi=None, *, style="line", preset="cd68", planes=
     got = _SIGNAL_TABLE.get(str(rec.folder))
     if got is None or got[0] != sig_key:
         got = _SIGNAL_TABLE[str(rec.folder)] = (sig_key, cell_signal(raw, lab, source_frame_offset=0,
-                                                                     frame_interval_h=cadence * step))
+                                                                     frame_interval_h=cadence * step, background=True))
     table = got[1]
     k = max(1, round(TOWER_SIDE / max(lab.shape[1:])))
     lab, shown = (np.repeat(np.repeat(a, k, 1), k, 2) for a in (lab, shown))

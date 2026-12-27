@@ -9,6 +9,8 @@ class Tables:
         self.run = Path(run).resolve()
         self.manifest = read_document(self.run / "manifest.json")
         self.stem = stem
+        # Measurement columns the caller will read; None is all of them.
+        self.wanted_columns = None
         movies = self.manifest.get("movies", [])
         if self.stem is None and len(movies) == 1:
             self.stem = movies[0]["stem"]
@@ -38,6 +40,14 @@ class Tables:
                       self.run / filename])
         return next((p for p in paths if p.is_file()), None)
 
+    def saved_columns(self, name):
+        """Column names of a saved table, without reading it; empty when it is absent."""
+        found = self._path(name + '.csv')
+        try:
+            return set(pd.read_csv(found, nrows=0)) if found is not None else set()
+        except pd.errors.EmptyDataError:
+            return set()
+
     def table(self, name, *, optional=False, scope='movie'):
         filename = name if name.endswith(".csv") else name + ".csv"
         found = self._path(name, scope)
@@ -65,6 +75,10 @@ class Tables:
             raise
         if self.stem is not None and scope != 'run' and "stem" in frame:
             frame = frame.loc[frame.stem.eq(self.stem)].copy()
+        if name.removesuffix('.csv') == 'cell_frame':
+            from ..measure.signal import add_light_measures
+            frame = add_light_measures(frame, identity=['stem', 'identity'] if 'stem' in frame else 'identity',
+                                       wanted=self.wanted_columns)
         return frame
 
     def module_params(self, name):
@@ -76,7 +90,8 @@ class Tables:
                            if row["module"] == name)
         if matches and any(row != matches[0] for row in matches[1:]):
             raise ValueError(f"Movies have different {name} settings; choose a stem")
-        return matches[0] if matches else {}
+        from ..measure.signal import resolve_light_settings
+        return resolve_light_settings(matches[0]) if matches else {}
 
     def stack(self,name):
         import tifffile

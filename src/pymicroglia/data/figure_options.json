@@ -12,7 +12,7 @@
     "type": "list"
   },
   "reporter_metric": {
-    "description": "Reporter measurement used for tissue period maps; choose corrected_mean for an older saved run without the three-frame total column.",
+    "description": "Reporter measurement: a light measure by name (total, total_as_drawn, total_size_removed, total_with_background, per_pixel) or a saved column.",
     "type": "str"
   },
   "matrix_population": {
@@ -328,7 +328,7 @@
     "type": "str"
   },
   "metrics": {
-    "description": "which measured columns the figure draws, comma separated; see its docstring",
+    "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel",
     "type": "list"
   },
   "display": {
@@ -498,6 +498,10 @@
   "component_block_hours": {
     "description": "Duration in hours of intact residual blocks shuffled by the FFT component test.",
     "type": "float"
+  },
+  "best_stretch": {
+    "description": "Analyse and draw only the most rhythmic stretch of each cell: a length such as 5 days or 36 h, or a mapping with days or hours and Workbench stretch settings (test=red_noise allows for the choosing). None uses the whole recording.",
+    "type": "any"
   },
   "component_seed": {
     "description": "Base random seed for the deterministic FFT component surrogate test.",
@@ -881,5 +885,21 @@
   "tower_settings": {
     "description": "overrides of the approved tracking-tower layout by TowerSettings field name (snapshot_interval_h, plane_gap_ratio, outline_width_pt, surface_opacity, ...); empty keeps the defaults",
     "type": "dict"
+  },
+  "timepoints": {
+    "description": "Read each trace every few hours instead of at every frame: a spacing such as 2 h, which averages all frames of each window, or a mapping with every_hours and Workbench settings (method=nearest takes one reading; first, window_minutes and tolerance_minutes place it; min_present is the share of its frames an average needs, default 0.5). None keeps every frame.",
+    "type": "any"
+  },
+  "cell_roi": {
+    "description": "Keep only cells inside or outside any region you draw (an ROI): a path to an ImageJ .roi, RoiSet.zip or mask TIFF, or a mapping with file, keep (inside or outside), min_share (share of a cell's tracked frames with its centre inside, default 0.5) and name (what the figure calls the region, default ROI). The ROI must be in the measured recording's pixels. None keeps every cell.",
+    "type": "any"
+  },
+  "min_tracked_hours": {
+    "description": "Shortest total time a cell must be tracked to be scaled and added; shorter cells still count in the total light.",
+    "type": "float"
+  },
+  "min_readings": {
+    "description": "Fewest readings a cell needs to be scaled and added.",
+    "type": "int"
   }
 }

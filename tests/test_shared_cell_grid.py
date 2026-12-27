@@ -16,9 +16,9 @@ from pymicroglia.visualisation.panels.cell_analysis_grid import analyses
 def source():
     hours = 4 + np.arange(96) * .52732
     table = pd.DataFrame([{'identity': identity, 'frame_index': i, 'hours': hour,
-                           'integrated_density': 100 + .3 * hour + 8 * np.sin(2 * np.pi * hour / 24)}
+                           'corrected_expanded_integrated_density': 100 + .3 * hour + 8 * np.sin(2 * np.pi * hour / 24)}
                           for identity in (3, 8) for i, hour in enumerate(hours)])
-    return SimpleNamespace(table=lambda _: table.copy(), module_params=lambda _: {}, figure_theme='classic')
+    return SimpleNamespace(table=lambda _: table.copy(), saved_columns=lambda _: set(table), module_params=lambda _: {}, figure_theme='classic')
 
 
 def options(**changes):
@@ -35,7 +35,7 @@ def test_centered_means_reuse_measurement_helper_and_do_not_bridge_missing_frame
 
 def test_preprocessing_matches_native_workbench_on_fractional_clock():
     table = source().table('cell_frame.csv').query('identity == 3')
-    hours, raw = table.hours.to_numpy(), table.integrated_density.to_numpy()
+    hours, raw = table.hours.to_numpy(), table.corrected_expanded_integrated_density.to_numpy()
     resolved = recipe({'mean_frames': 3, 'detrend': 'robust_linear'})
     with workbench.analysis_session():
         mean, actual, records = process(hours, raw, table.frame_index, resolved)
@@ -137,7 +137,7 @@ def test_public_example_uses_the_same_registered_exporter(monkeypatch):
     captured = {}
     monkeypatch.setattr(panels, 'save', lambda figure, path, **kwargs: captured.update(kwargs) or path)
     monkeypatch.setattr(_saved_figures, 'save_auxiliary', lambda tables, *args: captured.update(auxiliary=tables))
-    result = actions.cell_grid('unused', cells='all', metrics=['integrated_density'],
+    result = actions.cell_grid('unused', cells='all', metrics=['corrected_expanded_integrated_density'],
         analysis='wavelet_spectrum/wavelet', preprocessing={'mean_frames': 3, 'detrend': 'robust_linear'},
         grid_columns=8, analysis_parameters={'wavelet_options': {'n_sim': 0}})
     assert result.name == 'synthetic'

@@ -341,7 +341,7 @@ def test_ported_measure_run_matches_the_frozen_record(ported_run):
     figures where they do not (the store's CSV writer spells a float or a
     blank differently from Motion's). Columns a Workbench fit or detrend
     writes meet the re-recorded Workbench baseline instead, and the
-    ``integrated_density_mean3`` measurement added since Motion is left out.
+    light measurements added since Motion are left out.
     """
     folder, _ = ported_run
     problems = workbench_baseline().measured_differences(folder, ignore=NOT_YET_PORTED)
@@ -353,7 +353,8 @@ def test_ported_run_ran_every_module_the_record_names(ported_run):
     frozen = expected()["measure"]["manifest"]["movies"][0]["modules"]
     (movie,) = manifest["movies"]
     ours = {m["module"]: m for m in movie["modules"]}
-    assert set(ours) == {m["module"] for m in frozen}
+    # The bigger outline is the default light since Motion, so its module runs too.
+    assert set(ours) == {m["module"] for m in frozen} | {'expanded_intensity'}
     for record in frozen:
         assert ours[record["module"]]["status"] == record["status"], record["module"]
         assert ours[record["module"]].get("tables", {}) == record.get("tables", {}), \

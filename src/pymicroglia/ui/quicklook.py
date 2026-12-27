@@ -11,14 +11,14 @@ from pathlib import Path
 
 # These are measured columns. The workbench never infers a rhythm from them.
 PAGE_METRICS = {
-    "rhythms": ("integrated_density", "corrected_integrated_density", "signal_mean", "dff"),
+    "rhythms": ("corrected_expanded_integrated_density", "corrected_integrated_density", "integrated_density", "signal_mean", "dff"),
     "tissue": ("domain_occupancy", "footprint_px", "area_px", "local_density"),
-    "cell_explorer": ("integrated_density", "area_px", "speed", "ramification_index"),
+    "cell_explorer": ("corrected_integrated_density", "area_px", "speed", "ramification_index"),
     "shape": ("area_px", "ramification_index", "branch_count", "turnover_index"),
     "movement": ("speed", "step_px", "displacement_from_first_px", "cumulative_path_px"),
     "states": ("turnover_index", "ramification_index", "area_px", "speed"),
     "relationships": ("nearest_neighbour_px", "neighbour_cells_present", "local_density", "domain_occupancy"),
-    "interventions": ("integrated_density", "area_px", "speed", "turnover_index"),
+    "interventions": ("corrected_integrated_density", "area_px", "speed", "turnover_index"),
     "methods": ("observed_px", "inferred_px", "inferred_fraction", "unresolved_px"),
 }
 METRICS = tuple(dict.fromkeys(metric for group in PAGE_METRICS.values() for metric in group))

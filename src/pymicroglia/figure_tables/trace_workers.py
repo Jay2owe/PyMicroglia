@@ -6,6 +6,8 @@ from queue import Empty
 import numpy as np
 import pandas as pd
 
+from ..measure.signal import frame_column
+
 _events = None
 _session = None
 
@@ -56,7 +58,9 @@ def parallel_traces(frame, metrics, identities, resolved, view, normalization, c
     workers = min(int(workers), len(identities) * len(metrics))
     context = multiprocessing.get_context('spawn')
     events = context.Queue()
-    columns = list(dict.fromkeys(['identity', 'frame_index', 'hours', *metrics]))
+    # Averaged readings are made from the single frames behind a frame mean.
+    needed = {metric: list(dict.fromkeys([metric, frame_column(metric, frame)])) for metric in metrics}
+    columns = list(dict.fromkeys(['identity', 'frame_index', 'hours', *sum(needed.values(), [])]))
     grouped = {int(identity): group[columns].copy()
                for identity, group in frame.groupby('identity', sort=False)
                if identity in identities}
@@ -81,7 +85,7 @@ def parallel_traces(frame, metrics, identities, resolved, view, normalization, c
             identity, metric = next(inventory)
         except StopIteration:
             return False
-        args = (grouped[identity][['identity', 'frame_index', 'hours', metric]],
+        args = (grouped[identity][['identity', 'frame_index', 'hours', *needed[metric]]],
                 [metric], identity, resolved, view, normalization, config, settings)
         key = (identity, metric)
         pending[pool.submit(_cell, args)] = key

@@ -55,7 +55,7 @@ rhythm_time_matrix rhythmicity_above_noise second_verse
 spatial_coordination_connections spatial_coordination_overview
 spatial_coordination_pair_card spatial_coordination_samples state_histories
 state_profiles state_support_summary surveillance_not_translocation
-territory_anchoring
+territory_anchoring whole_slice_trace
 """.split())
 
 

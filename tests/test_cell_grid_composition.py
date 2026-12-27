@@ -18,16 +18,16 @@ def options(**changes):
 def source():
     hours = np.arange(96) * .5
     table = pd.DataFrame([{'identity': identity, 'frame_index': index, 'hours': hour,
-                          'integrated_density': 100 + hour + 8*np.sin(2*np.pi*hour/24),
+                          'corrected_expanded_integrated_density': 100 + hour + 8*np.sin(2*np.pi*hour/24),
                           'area_px': 300 + 40*np.cos(2*np.pi*hour/24)}
                          for identity in (3, 8) for index, hour in enumerate(hours)])
-    table.loc[(table.identity == 3) & table.frame_index.eq(20), 'integrated_density'] = np.nan
-    return SimpleNamespace(table=lambda _: table.copy(), module_params=lambda _: {}, figure_theme='classic')
+    table.loc[(table.identity == 3) & table.frame_index.eq(20), 'corrected_expanded_integrated_density'] = np.nan
+    return SimpleNamespace(table=lambda _: table.copy(), saved_columns=lambda _: set(table), module_params=lambda _: {}, figure_theme='classic')
 
 
 @pytest.mark.parametrize('mode,count', [('overlay', 2), ('stack', 4), ('separate', 4)])
 def test_trace_measurement_composition_preserves_values_and_drawing_is_data_only(mode, count, monkeypatch):
-    prepared, evidence = cell_grid.prepare(source(), options(metrics=['integrated_density', 'area_px'],
+    prepared, evidence = cell_grid.prepare(source(), options(metrics=['corrected_expanded_integrated_density', 'area_px'],
         analysis_parameters={'period_testing': False}, grid_presentation={'layout': mode}))
     data = prepared['analyses']
     before = data['table'].copy(deep=True)
@@ -72,7 +72,7 @@ def test_overlay_refuses_mixed_scales_and_invalid_preferences_before_job():
 
 
 def test_native_curve_overlays_preserve_series_and_stack_preserves_each_panel():
-    request = options(analysis='autocorrelation/autocorrelation', metrics=['integrated_density', 'area_px'])
+    request = options(analysis='autocorrelation/autocorrelation', metrics=['corrected_expanded_integrated_density', 'area_px'])
     separate, evidence = cell_grid.prepare(source(), request)
     overlaid, second = cell_grid.prepare(source(), {**request, 'grid_presentation': {'layout': 'overlay'}})
     stacked, third = cell_grid.prepare(source(), {**request, 'grid_presentation': {'layout': 'stack'}})

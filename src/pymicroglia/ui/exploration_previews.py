@@ -8,6 +8,7 @@ import json
 
 import numpy as np
 
+from ..measure.signal import DEFAULT_REPORTER_METRIC
 from .exploration_data import (_observations, number, recording,
                                PREVIEW_CELLS)
 from .exploration_results import saved_results
@@ -68,7 +69,7 @@ def load_phase_preview(run, stem, metric=None):
     path, _, _, metrics = _observations(root, movie)
     keys = {m["key"] for m in metrics}
     if metric is None:
-        metric = next((k for k in ("integrated_density_mean3", "integrated_density", "signal_mean") if k in keys), metrics[0]["key"])
+        metric = next((k for k in (DEFAULT_REPORTER_METRIC, "corrected_expanded_integrated_density", "corrected_integrated_density", "integrated_density_mean3", "integrated_density", "signal_mean") if k in keys), metrics[0]["key"])
     from pymicroglia import workbench
     settings = _module_settings(saved, movie, "rhythms")
     period = float(settings.get("fixed_period_hours", workbench.PERIOD_ANALYSIS_DEFAULTS["fixed_period_hours"]))

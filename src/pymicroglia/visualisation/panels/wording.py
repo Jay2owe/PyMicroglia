@@ -25,6 +25,9 @@ def finish(figure, wording):
             setter('\n'.join(textwrap.fill(line,limit) for line in getter().splitlines()))
     # A native grid may deliberately disable automatic layout after reserving
     # its own title/footer margins. Respect that choice through final export.
+    # The trace grid leaves room for a one-line title only.
     from matplotlib.layout_engine import PlaceHolderLayoutEngine
+    if getattr(figure, '_one_line_title_margins', False) and top_lines == 1 and not (subtitle or footer):
+        return
     if not isinstance(figure.get_layout_engine(), PlaceHolderLayoutEngine):
         figure.set_layout_engine('constrained',rect=(.01,bottom,.98,1-top-bottom))

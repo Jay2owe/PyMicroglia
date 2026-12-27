@@ -55,7 +55,7 @@ def test_outline_slices_preserve_components_native_times_and_gaps(recording):
 
 def test_barcode_scaling_keeps_values_and_missingness_independent(recording):
     raw, labels, _, _ = recording
-    table = signal(raw, labels, source_frame_offset=1)
+    table = signal(raw, labels, source_frame_offset=1, background=True)
     local = matrix(table, metric="integrated_density", scale="cell")
     global_ = matrix(table, metric="integrated_density", scale="recording")
     np.testing.assert_array_equal(local["raw"], global_["raw"])

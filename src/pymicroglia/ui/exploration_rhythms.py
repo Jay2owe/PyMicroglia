@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from ..measure.signal import available_light, resolve_light_settings
 from .exploration_data import _observations, number, read_rows, recording, table_path
 
 OPTION_NAMES = ("fit_method", "significance_method", "fft_component_test",
@@ -46,10 +47,12 @@ def _fingerprint(path):
 
 def _producer_hashes():
     from pymicroglia.figure_tables import all_cell_traces, fft_component_grid, trace_workers
+    from pymicroglia.measure import signal
     return {name: _fingerprint(Path(module.__file__))
             for name, module in (("all_cell_traces", all_cell_traces),
                                  ("fft_component_grid", fft_component_grid),
-                                 ("trace_workers", trace_workers))}
+                                 ("trace_workers", trace_workers),
+                                 ("light_measures", signal))}
 
 
 def reusable_rhythm_result(root, movie, config, analysis_id=None, *, producer_hashes=None):
@@ -71,9 +74,9 @@ def rhythm_options(run, stem):
     _, observations, _, metrics = _observations(root, movie)
     defaults = _defaults()
     keys = {m["key"] for m in metrics}
-    chosen = [key for key in defaults["metrics"] if key in keys]
+    chosen = [key for key in available_light(defaults["metrics"], keys) if key in keys]
     if not chosen:
-        chosen = [next((key for key in ("integrated_density", "signal_mean") if key in keys), metrics[0]["key"])]
+        chosen = [next((key for key in ("corrected_expanded_integrated_density", "corrected_integrated_density", "integrated_density_mean3", "integrated_density", "signal_mean") if key in keys), metrics[0]["key"])]
     def method_label(key):
         return {"lomb": "Lomb–Scargle", "fft_nlls": "FFT–NLLS"}.get(key, workbench.PERIOD_METHODS[key]["label"])
     recipes = [{"key": "fft_component", "label": "Fourier components",
@@ -102,7 +105,8 @@ def rhythm_options(run, stem):
                         for key, row in workbench.PERIOD_METHODS.items()],
             "tests": [{"key": "fft_component", "label": "Fourier component test"},
                       *[{"key": key, "label": method_label(key)}
-                        for key in workbench.SIGNIFICANCE_METHODS]],
+                        for key in workbench.SIGNIFICANCE_METHODS],
+                      {"key": workbench.DRIFT_TEST, "label": workbench.DRIFT_TEST_LABEL}],
             "detrends": [{"key": key, "label": detrend_labels.get(key, key.replace("_", " ").capitalize())}
                          for key in workbench.scientific_options()["detrend"]["allowed"]]}
 
@@ -113,7 +117,7 @@ def validate_request(run, stem, options):
     root, saved, movie = recording(run, stem)
     path, observations, frames, metrics = _observations(root, movie)
     defaults = _defaults()
-    config = {**defaults, **VARIANT_DEFAULTS, **options}
+    config = resolve_light_settings({**defaults, **VARIANT_DEFAULTS, **options})
     label = config["label"]
     if label is not None and (not isinstance(label, str) or not 0 < len(label.strip()) <= 80):
         raise ValueError("A variant label is 1 to 80 characters.")
@@ -124,7 +128,7 @@ def validate_request(run, stem, options):
         raise ValueError("The window must end after it starts.")
     keys = {m["key"] for m in metrics}
     if "metrics" not in options:
-        config["metrics"] = [key for key in defaults["metrics"] if key in keys]
+        config["metrics"] = [key for key in available_light(defaults["metrics"], keys) if key in keys]
         if not config["metrics"]:
             config["metrics"] = rhythm_options(run, stem)["selected_metrics"]
     chosen = config["metrics"]
@@ -245,7 +249,7 @@ def run_rhythm_analysis(run, stem, options=None, *, analysis_id=None, progress=N
                      "reason": row.get("reason") or ("Insufficient observations" if row["estimate_status"] == "not_tested" else ""),
                      "observations": int(row["observations"]), "cycles_observed": number(row.get("cycles_observed")),
                      "period_underdetermined": not bool(row["supported_period"]),
-                     "time_mean": 3 if metric in {"integrated_density", "integrated_density_mean3"} else 1})
+                     "time_mean": 3 if metric == "integrated_density" or metric.endswith("_mean3") else 1})
     if _fingerprint(path) != fingerprint:
         raise ValueError("Saved measurements changed during rhythm analysis; no results were attached.")
     _, current_saved, current_movie = recording(root, stem)

@@ -9,6 +9,11 @@ choose another significance-bearing method. Cosinor remains available for
 amplitude and phase description, but it no longer decides which cells are
 rhythmic.
 
+``primary_rhythm_test="drift"`` makes Workbench's slow-drift test the overall
+verdict: is there a wave beyond the slow wandering of a long-lived reporter? It
+learns that wandering from all cells of the recording and reads the single
+frames behind a three-frame mean.
+
 An explicitly enabled **daily profile block** adds Circadian Workbench's M10,
 L5, onset, offset, interdaily stability and intradaily variability measures.
 It is off by default because these measures fold the trace into a 24-hour day;
@@ -39,9 +44,10 @@ from pymicroglia import workbench
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.defaults import MICROGLIA_METRICS
 from pymicroglia.measure.declare import Column, Output, derived
+from pymicroglia.measure.signal import frame_column
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
-METHOD_VERSION = "2026-12-22-rhythms-workbench-defaults"
+METHOD_VERSION = "2026-12-23-rhythms-slow-drift-option"
 
 DEFAULTS = {
     "metrics": list(MICROGLIA_METRICS),
@@ -99,6 +105,33 @@ def _detrend(
 
 def _surrogate(values: np.ndarray, model: str, generator: np.random.Generator) -> np.ndarray:
     return workbench.surrogate(values, model, generator)
+
+
+def _frame_traces(cell_frame, metric: str, min_observations: int) -> dict:
+    """Every cell's single-frame trace of ``metric``, for the slow-drift test."""
+    column = frame_column(metric, cell_frame)
+    traces = {}
+    for identity, group in cell_frame.groupby("identity", sort=True):
+        seen = group[["hours", column]].dropna().sort_values("hours")
+        if len(seen) >= min_observations:
+            traces[int(identity)] = seen["hours"].to_numpy(float), seen[column].to_numpy(float)
+    return traces
+
+
+def _drift_row(tested: dict | None, alpha: float) -> dict:
+    """The slow-drift result in the shape of Workbench's other method rows."""
+    tested = tested or {"p_value": None, "reason": "too few observations"}
+    p = tested["p_value"]
+    rhythmic = None if p is None else bool(p < alpha)
+    return {
+        "method": workbench.DRIFT_TEST, "method_label": workbench.DRIFT_TEST_LABEL,
+        "is_significance_test": True, "primary": True, "alpha": alpha,
+        "status": "ok" if p is not None else "failed", "reason": tested.get("reason"),
+        "period_hours": tested.get("period_hours"), "phase_hours": tested.get("phase_hours"),
+        "p_value": p, "significant": rhythmic, "rhythmic": rhythmic,
+        "rhythm_status": "unknown" if rhythmic is None else "rhythmic" if rhythmic else "arrhythmic",
+        "workbench_version": workbench.WORKBENCH_VERSION,
+    }
 
 
 # Public compatibility names retained for existing figure builders. Every
@@ -304,8 +337,9 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
     primary_method = str(params["primary_rhythm_test"])
     estimator_method = str(params.get("period_estimation_method", primary_method))
     configured_methods = list(params["period_methods"])
+    drift = primary_method == workbench.DRIFT_TEST
     for required_method in (estimator_method, primary_method):
-        if required_method not in configured_methods:
+        if required_method not in configured_methods and required_method != workbench.DRIFT_TEST:
             configured_methods.append(required_method)
     params["period_methods"] = configured_methods
     minimum_cycles = float(params["min_cycles_for_confident_period"])
@@ -328,6 +362,9 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
     trace_rows: list[dict] = []
     null_rows: list[dict] = []
     for metric in metrics:
+        frames = _frame_traces(cell_frame, metric, min_observations) if drift else {}
+        drift_rows = workbench.drift_tests(frames, params)
+        drift_nulls: list[dict] = [{} for _ in range(surrogates_per_cell)]
         for identity, group in cell_frame.groupby("identity", sort=True):
             usable = group[["hours", metric]].dropna().sort_values("hours")
             if len(usable) < min_observations:
@@ -338,8 +375,11 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
                 continue
             span = float(hours.max() - hours.min())
 
-            analysed = workbench.estimate_trace(hours, values, params)
+            analysed = workbench.estimate_trace(
+                hours, values, params, methods=configured_methods if drift else None)
             evidence = analysed["rows"]
+            if drift:
+                evidence = [*evidence, _drift_row(drift_rows.get(int(identity)), alpha_for_null)]
             by_method = {entry["method"]: entry for entry in evidence}
             primary = by_method[primary_method]
             estimate = by_method[estimator_method]
@@ -424,7 +464,12 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
                 if np.isfinite(scaled)
             )
 
-            for replicate in range(surrogates_per_cell):
+            if drift and int(identity) in frames:
+                for replicate in drift_nulls:
+                    own_hours, own_values = frames[int(identity)]
+                    replicate[int(identity)] = own_hours, _surrogate(
+                        own_values, params["null_model"], generator)
+            for replicate in range(0 if drift else surrogates_per_cell):
                 if len(fitted_values) < min_observations:
                     break
                 fake = _surrogate(fitted_values, params["null_model"], generator)
@@ -536,6 +581,16 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
             row["period_underdetermined"] = (
                 not np.isfinite(cycles_at_best) or cycles_at_best < minimum_cycles)
             rows.append(row)
+        for replicate, traces in enumerate(drift_nulls):
+            null_rows.extend({
+                "metric": metric, "identity": identity, "replicate": replicate,
+                "null_model": params["null_model"], "primary_method": primary_method,
+                "primary_p_value": tested["p_value"],
+                "rhythmic_primary": tested["p_value"] < alpha_for_null,
+                "cosinor_p_value": np.nan, "lombscargle_false_alarm": np.nan,
+                "lombscargle_period_hours": np.nan,
+            } for identity, tested in workbench.drift_tests(traces, params).items()
+              if tested["p_value"] is not None)
 
     table = pd.DataFrame(rows)
     if table.empty:

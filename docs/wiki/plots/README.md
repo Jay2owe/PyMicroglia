@@ -164,6 +164,8 @@ Select a figure to see its inputs, Python example, views and settings. The 92 me
 
 [![All measured cell traces](images/all_cell_trace_grid.webp){ width="260" loading=lazy }](all-cell-trace-grid.md) **[All measured cell traces](all-cell-trace-grid.md)** / `all_cell_trace_grid`
 
+[![Whole-slice light, cells added together](images/whole_slice_trace.webp){ width="260" loading=lazy }](whole-slice-trace.md) **[Whole-slice light, cells added together](whole-slice-trace.md)** / `whole_slice_trace`
+
 [![Rhythms across selected measurements](images/metric_rhythm_matrix.webp){ width="260" loading=lazy }](metric-rhythm-matrix.md) **[Rhythms across selected measurements](metric-rhythm-matrix.md)** / `metric_rhythm_matrix`
 
 [![Rhythms of relative radial occupancy](images/radial_occupancy_rhythms.webp){ width="260" loading=lazy }](radial-occupancy-rhythms.md) **[Rhythms of relative radial occupancy](radial-occupancy-rhythms.md)** / `radial_occupancy_rhythms`

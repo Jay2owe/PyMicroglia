@@ -11,6 +11,7 @@ import pandas as pd
 from pymicroglia import workbench
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, derived
+from pymicroglia.measure.signal import DEFAULT_REPORTER_METRIC
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
 METHOD_VERSION = "2026-12-22-coupling-workbench-defaults"
@@ -19,10 +20,10 @@ METHOD_VERSION = "2026-12-22-coupling-workbench-defaults"
 DEFAULTS = {
     "max_lag_frames": 24,
     "metric_pairs": [
-        ["turnover_index", "integrated_density_mean3"],
+        ["turnover_index", DEFAULT_REPORTER_METRIC],
         ["area_px", "turnover_index"],
     ],
-    "between_metrics": ["integrated_density_mean3"],
+    "between_metrics": [DEFAULT_REPORTER_METRIC],
     "min_overlap_frames": 60,
     "surrogates": 200,
     "random_state": 20260825,

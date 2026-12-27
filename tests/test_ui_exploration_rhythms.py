@@ -201,7 +201,7 @@ def test_native_cell_trace_guides_are_optional_and_keep_signal_scale(rhythm_run)
         def module_params(self, name):
             return {}
     config = {o.name: o.default for o in load()['all_cell_trace_grid'].options}
-    config.update(period_testing=False, time_guides_hours=24, time_guides_offset_hours=6)
+    config.update(metrics=['integrated_density_mean3'], period_testing=False, time_guides_hours=24, time_guides_offset_hours=6)
     prepared, _ = all_cell_traces.prepare(Source(), config)
     data = prepared['traces']
     figure, axes = draw(data['table'], data['settings'], data['annotations'], canvas=plt.figure())
@@ -286,6 +286,21 @@ def test_native_analysis_runs_the_chosen_recipe_and_restores_results(rhythm_run)
     # Changed measurements cannot inherit an older verdict.
     source.write_bytes(original + b"\n")
     assert load_attached_rhythms(rhythm_run, {"stem": "rhythms"}) is None
+
+
+def test_the_drift_test_chosen_in_the_page_runs_on_the_whole_recording(rhythm_run):
+    from pymicroglia import workbench
+    if workbench.DRIFT_TEST not in workbench.cw_rhythmicity_methods():
+        pytest.skip("the installed Circadian Workbench has no slow-drift test")
+    offered = {test["key"]: test["label"] for test in rhythm_options(rhythm_run, "rhythms")["tests"]}
+    assert offered["drift"] == "Rhythm against slow drift"
+    result = run_rhythm_analysis(rhythm_run, "rhythms", {
+        "fit_method": "lomb", "significance_method": "drift", "multiple_testing": "none",
+        "metrics": ["total_with_background"], "period_config": {"drift_draws": 99}})
+    assert {row["identity"] for row in result["rows"]} == {19, 26}
+    assert all(row["significance_method"] == "drift" and row["metric"] == "integrated_density_mean3"
+               for row in result["rows"])
+    assert any(row["p_value"] is not None for row in result["rows"]), result["rows"]
 
 
 def test_alternate_component_keeps_its_own_phase(monkeypatch):

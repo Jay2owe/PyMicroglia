@@ -3109,6 +3109,7 @@
         "crop_rectangle_px",
         "clamp_to_frame",
         "trace_channel",
+        "light_measure",
         "max_trace_gap_h",
         "significant_period_only",
         "period_recipe",
@@ -3147,6 +3148,7 @@
         "crop_rectangle_px": null,
         "clamp_to_frame": true,
         "trace_channel": 1,
+        "light_measure": "total",
         "max_trace_gap_h": 4.0,
         "significant_period_only": false,
         "period_recipe": null,
@@ -3239,6 +3241,18 @@
           "units": "one-based channel",
           "required": false,
           "description": "Photon channel used for display-only cycle or phase selection."
+        },
+        "light_measure": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "choices": [
+            "total",
+            "total_size_removed",
+            "total_with_background",
+            "per_pixel"
+          ],
+          "description": "How each cell's light is measured for period tests and timing: total light with the background removed (total), also with outline size removed, with the background left in, or per pixel."
         },
         "max_trace_gap_h": {
           "type": "float",
@@ -3413,6 +3427,7 @@
         "crop_rectangle_px",
         "clamp_to_frame",
         "trace_channel",
+        "light_measure",
         "max_trace_gap_h",
         "significant_period_only",
         "period_recipe",
@@ -3453,6 +3468,7 @@
         "crop_rectangle_px": null,
         "clamp_to_frame": true,
         "trace_channel": 1,
+        "light_measure": "total",
         "max_trace_gap_h": 4.0,
         "significant_period_only": false,
         "period_recipe": null,
@@ -3547,6 +3563,18 @@
           "units": "one-based channel",
           "required": false,
           "description": "Photon channel used for display-only cycle or phase selection."
+        },
+        "light_measure": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "choices": [
+            "total",
+            "total_size_removed",
+            "total_with_background",
+            "per_pixel"
+          ],
+          "description": "How each cell's light is measured for period tests and timing: total light with the background removed (total), also with outline size removed, with the background left in, or per pixel."
         },
         "max_trace_gap_h": {
           "type": "float",
@@ -4907,7 +4935,7 @@
         "broker_policy_path": null,
         "item": null,
         "metrics": [
-          "integrated_density_mean3",
+          "corrected_expanded_integrated_density_mean3",
           "turnover_index",
           "ramification_index"
         ],
@@ -5117,7 +5145,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "hour_ticks": {
           "type": "str",
@@ -5219,7 +5247,7 @@
         "recipient_file": null,
         "broker_policy_path": null,
         "item": null,
-        "metrics": "integrated_density_mean3",
+        "metrics": "corrected_expanded_integrated_density_mean3",
         "bins": 12
       },
       "parameter_details": {
@@ -5424,13 +5452,469 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "bins": {
           "type": "int",
           "units": "-",
           "required": false,
           "description": "Number of histogram bins."
+        }
+      },
+      "method_version": "2026-09-21-measure-chassis-v1",
+      "source": []
+    },
+    {
+      "name": "whole_slice_trace",
+      "summary": "Whole-slice light, cells added together",
+      "method": "figure_tables.actions.whole_slice_trace",
+      "mutates": true,
+      "destructive": false,
+      "display_only": true,
+      "params": [
+        "run",
+        "stem",
+        "view",
+        "theme",
+        "output_dir",
+        "output_formats",
+        "dpi",
+        "overwrite",
+        "claim",
+        "text",
+        "fig_width_in",
+        "fig_height_in",
+        "workers",
+        "figure_profile",
+        "figure_safe_columns",
+        "public_sources",
+        "dpi_preset",
+        "render_preset",
+        "render_width_in",
+        "render_height_in",
+        "format_options",
+        "allow_reencode",
+        "proof",
+        "required_grades",
+        "signing_key_path",
+        "signing_password_env",
+        "trust_policy_path",
+        "encrypted_sections",
+        "encryption_password_env",
+        "recipient_file",
+        "broker_policy_path",
+        "item",
+        "reporter_metric",
+        "cells",
+        "cell_roi",
+        "timepoints",
+        "min_tracked_hours",
+        "min_readings",
+        "trace_normalization",
+        "trace_normalization_config",
+        "hour_ticks",
+        "detrend",
+        "detrend_window_hours",
+        "detrend_polynomial_degree",
+        "detrend_min_valid_fraction",
+        "detrend_bandwidth_hours",
+        "detrend_low_cut_hours",
+        "detrend_high_cut_hours",
+        "detrend_filter_order",
+        "detrend_lowess_fraction",
+        "detrend_lowess_iterations",
+        "detrend_asls_smoothness",
+        "detrend_asls_asymmetry",
+        "detrend_asls_iterations"
+      ],
+      "defaults": {
+        "run": null,
+        "stem": null,
+        "view": null,
+        "theme": "pyflash",
+        "output_dir": null,
+        "output_formats": [
+          "svg"
+        ],
+        "dpi": 150,
+        "overwrite": false,
+        "claim": "",
+        "text": null,
+        "fig_width_in": null,
+        "fig_height_in": null,
+        "workers": 1,
+        "figure_profile": "master",
+        "figure_safe_columns": [],
+        "public_sources": null,
+        "dpi_preset": null,
+        "render_preset": null,
+        "render_width_in": null,
+        "render_height_in": null,
+        "format_options": null,
+        "allow_reencode": false,
+        "proof": false,
+        "required_grades": [],
+        "signing_key_path": null,
+        "signing_password_env": null,
+        "trust_policy_path": null,
+        "encrypted_sections": [],
+        "encryption_password_env": null,
+        "recipient_file": null,
+        "broker_policy_path": null,
+        "item": null,
+        "reporter_metric": "corrected_expanded_integrated_density",
+        "cells": "all",
+        "cell_roi": null,
+        "timepoints": "2 h",
+        "min_tracked_hours": 72.0,
+        "min_readings": 12,
+        "trace_normalization": "zscore",
+        "trace_normalization_config": {
+          "standard_deviation_ddof": 1
+        },
+        "hour_ticks": 24.0,
+        "detrend": "asls",
+        "detrend_window_hours": null,
+        "detrend_polynomial_degree": null,
+        "detrend_min_valid_fraction": null,
+        "detrend_bandwidth_hours": null,
+        "detrend_low_cut_hours": null,
+        "detrend_high_cut_hours": null,
+        "detrend_filter_order": null,
+        "detrend_lowess_fraction": null,
+        "detrend_lowess_iterations": null,
+        "detrend_asls_smoothness": null,
+        "detrend_asls_asymmetry": null,
+        "detrend_asls_iterations": null
+      },
+      "parameter_details": {
+        "run": {
+          "type": "path",
+          "units": "-",
+          "required": true,
+          "description": "Saved measurement run whose tables this action reads."
+        },
+        "stem": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Stem."
+        },
+        "view": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Named view; null composes every view.",
+          "choices": [
+            "scaled",
+            "total"
+          ]
+        },
+        "theme": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "The house look, by name, from analysis-kit. 'engine' is the deliberate exception: it leaves Matplotlib's own defaults alone so a ported figure comes out pixel-for-pixel like the script it replaces."
+        },
+        "output_dir": {
+          "type": "path",
+          "units": "-",
+          "required": false,
+          "description": "Folder where this action writes its results."
+        },
+        "output_formats": {
+          "type": "list",
+          "units": "-",
+          "required": false,
+          "description": "Extra copies: e.g. [\"png\", \"svg\", \"pdf\"]."
+        },
+        "dpi": {
+          "type": "int",
+          "units": "-",
+          "required": false,
+          "description": "Raster resolution. 150 for review, 300+ for print; file size grows with the square."
+        },
+        "overwrite": {
+          "type": "bool",
+          "units": "-",
+          "required": false,
+          "description": "Replace an existing output. Off by default: refusing to overwrite is what stops a re-run destroying the figures you were comparing against."
+        },
+        "claim": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "The one sentence this figure proves, written into the provenance bundle. Left empty, one is generated from what was actually drawn."
+        },
+        "text": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Text."
+        },
+        "fig_width_in": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Figure width, inches."
+        },
+        "fig_height_in": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Figure height, inches."
+        },
+        "workers": {
+          "type": "int",
+          "units": "-",
+          "required": false,
+          "description": "Independent fitting processes, 1 to 8; more than 1 supports cell_grid with trace analysis and all_cell_trace_grid. Default 1. Python scripts using workers need an if __name__ == '__main__' guard."
+        },
+        "figure_profile": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Embedded ReproFig record profile: master, public, or minimal_public."
+        },
+        "figure_safe_columns": {
+          "type": "list",
+          "units": "-",
+          "required": false,
+          "description": "Columns explicitly approved for a public figure and its safe CSV."
+        },
+        "public_sources": {
+          "type": "mapping",
+          "units": "-",
+          "required": false,
+          "description": "Approved source name or hash to public URL replacements."
+        },
+        "dpi_preset": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Named ReproFig raster resolution: screen, continuous_tone, or line_art. Exact dpi wins."
+        },
+        "render_preset": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Alias for dpi_preset when describing the intended render rather than a numeric resolution."
+        },
+        "render_width_in": {
+          "type": "float",
+          "units": "in",
+          "required": false,
+          "description": "Export width in inches; supplying only width preserves the authored aspect ratio."
+        },
+        "render_height_in": {
+          "type": "float",
+          "units": "in",
+          "required": false,
+          "description": "Export height in inches; supplying only height preserves the authored aspect ratio."
+        },
+        "format_options": {
+          "type": "mapping",
+          "units": "-",
+          "required": false,
+          "description": "Encoder options shared by all outputs or keyed by figure format."
+        },
+        "allow_reencode": {
+          "type": "bool",
+          "units": "-",
+          "required": false,
+          "description": "Allow ReproFig to re-encode a carrier when its metadata cannot otherwise be embedded safely."
+        },
+        "proof": {
+          "type": "bool",
+          "units": "-",
+          "required": false,
+          "description": "Capture semantic marks and a proof root. Off preserves the existing lightweight exact-data figure workflow."
+        },
+        "required_grades": {
+          "type": "list",
+          "units": "-",
+          "required": false,
+          "description": "Verification meanings that must pass, such as internally_consistent or display_verified."
+        },
+        "signing_key_path": {
+          "type": "path",
+          "units": "-",
+          "required": false,
+          "description": "Protected Ed25519 signing-key file; never key contents."
+        },
+        "signing_password_env": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Name of the environment variable holding the signing-key password."
+        },
+        "trust_policy_path": {
+          "type": "path",
+          "units": "-",
+          "required": false,
+          "description": "Offline signer trust-store file used only for explicit verification."
+        },
+        "encrypted_sections": {
+          "type": "list",
+          "units": "-",
+          "required": false,
+          "description": "Evidence section identities to encrypt before the artifact is signed."
+        },
+        "encryption_password_env": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Name of the environment variable holding a section password."
+        },
+        "recipient_file": {
+          "type": "path",
+          "units": "-",
+          "required": false,
+          "description": "JSON mapping of approved recipient names to public encryption keys."
+        },
+        "broker_policy_path": {
+          "type": "path",
+          "units": "-",
+          "required": false,
+          "description": "Controlled-output broker policy used for explicit promotion."
+        },
+        "item": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Saved figure-plan item identifying the exact scientific inputs."
+        },
+        "reporter_metric": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Reporter measurement: a light measure by name (total, total_as_drawn, total_size_removed, total_with_background, per_pixel) or a saved column."
+        },
+        "cells": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "which identities appear, comma separated, or how many longest-lived cells"
+        },
+        "cell_roi": {
+          "type": "any",
+          "units": "-",
+          "required": false,
+          "description": "Keep only cells inside or outside any region you draw (an ROI): a path to an ImageJ .roi, RoiSet.zip or mask TIFF, or a mapping with file, keep (inside or outside), min_share (share of a cell's tracked frames with its centre inside, default 0.5) and name (what the figure calls the region, default ROI). The ROI must be in the measured recording's pixels. None keeps every cell."
+        },
+        "timepoints": {
+          "type": "any",
+          "units": "-",
+          "required": false,
+          "description": "Read each trace every few hours instead of at every frame: a spacing such as 2 h, which averages all frames of each window, or a mapping with every_hours and Workbench settings (method=nearest takes one reading; first, window_minutes and tolerance_minutes place it; min_present is the share of its frames an average needs, default 0.5). None keeps every frame."
+        },
+        "min_tracked_hours": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Shortest total time a cell must be tracked to be scaled and added; shorter cells still count in the total light."
+        },
+        "min_readings": {
+          "type": "int",
+          "units": "-",
+          "required": false,
+          "description": "Fewest readings a cell needs to be scaled and added."
+        },
+        "trace_normalization": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Workbench normalization applied separately to each cell and measurement; none keeps original units"
+        },
+        "trace_normalization_config": {
+          "type": "mapping",
+          "units": "-",
+          "required": false,
+          "description": "JSON object of Workbench normalization arguments"
+        },
+        "hour_ticks": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "hours between ticks on a time axis; a factor or multiple of 24"
+        },
+        "detrend": {
+          "type": "str",
+          "units": "-",
+          "required": false,
+          "description": "Baseline-removal method applied before extended period estimation."
+        },
+        "detrend_window_hours": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Biological-time window for local baseline removal before period estimation; not a period search bound."
+        },
+        "detrend_polynomial_degree": {
+          "type": "int",
+          "units": "-",
+          "required": false,
+          "description": "Polynomial degree used when period detrending is polynomial."
+        },
+        "detrend_min_valid_fraction": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Minimum valid fraction required inside a detrending window."
+        },
+        "detrend_bandwidth_hours": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Kernel bandwidth used by kernel baseline detrending."
+        },
+        "detrend_low_cut_hours": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Longest period retained by frequency-filter detrending."
+        },
+        "detrend_high_cut_hours": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Shortest period retained by frequency-filter detrending."
+        },
+        "detrend_filter_order": {
+          "type": "int",
+          "units": "-",
+          "required": false,
+          "description": "Digital-filter order used by frequency-filter detrending."
+        },
+        "detrend_lowess_fraction": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Finite-record fraction used by each LOWESS local fit; null derives it from the detrending window."
+        },
+        "detrend_lowess_iterations": {
+          "type": "int",
+          "units": "-",
+          "required": false,
+          "description": "Robust residual-reweighting passes used by LOWESS detrending."
+        },
+        "detrend_asls_smoothness": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Second-difference smoothness penalty used by asymmetric least-squares detrending."
+        },
+        "detrend_asls_asymmetry": {
+          "type": "float",
+          "units": "-",
+          "required": false,
+          "description": "Weight given to points above an asymmetric least-squares baseline."
+        },
+        "detrend_asls_iterations": {
+          "type": "int",
+          "units": "-",
+          "required": false,
+          "description": "Reweighting passes used by asymmetric least-squares detrending."
         }
       },
       "method_version": "2026-09-21-measure-chassis-v1",
@@ -5525,7 +6009,7 @@
         "broker_policy_path": null,
         "item": null,
         "metrics": [
-          "integrated_density"
+          "corrected_expanded_integrated_density"
         ],
         "cells": "all",
         "preprocessing": {
@@ -5742,7 +6226,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "cells": {
           "type": "str",
@@ -5947,7 +6431,7 @@
         "broker_policy_path": null,
         "item": null,
         "metrics": [
-          "integrated_density_mean3"
+          "corrected_expanded_integrated_density_mean3"
         ],
         "cells": "all",
         "analysis": "wavelet_spectrum/wavelet",
@@ -6160,7 +6644,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "cells": {
           "type": "str",
@@ -6318,6 +6802,9 @@
         "trace_normalization",
         "trace_normalization_config",
         "trace_filter",
+        "best_stretch",
+        "timepoints",
+        "cell_roi",
         "hour_ticks",
         "time_guides_hours",
         "time_guides_offset_hours",
@@ -6385,7 +6872,7 @@
         "broker_policy_path": null,
         "item": null,
         "metrics": [
-          "integrated_density_mean3"
+          "corrected_expanded_integrated_density_mean3"
         ],
         "cells": "all",
         "grid_rows": null,
@@ -6394,6 +6881,9 @@
         "trace_normalization": "minmax",
         "trace_normalization_config": {},
         "trace_filter": null,
+        "best_stretch": null,
+        "timepoints": null,
+        "cell_roi": null,
         "hour_ticks": 12.0,
         "time_guides_hours": null,
         "time_guides_offset_hours": 0.0,
@@ -6625,7 +7115,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "cells": {
           "type": "str",
@@ -6668,6 +7158,24 @@
           "units": "-",
           "required": false,
           "description": "Optional raw or gap-aware median input filtering; None retains the accepted measurement preprocessing."
+        },
+        "best_stretch": {
+          "type": "any",
+          "units": "-",
+          "required": false,
+          "description": "Analyse and draw only each cell's most rhythmic stretch: '5 days', '36 h', or a mapping with days or hours and Circadian Workbench's stretch settings. None uses the whole recording."
+        },
+        "timepoints": {
+          "type": "any",
+          "units": "-",
+          "required": false,
+          "description": "Read each trace every few hours instead of at every frame: a spacing such as 2 h, which averages all frames of each window, or a mapping with every_hours and Workbench settings (method=nearest takes one reading; first, window_minutes and tolerance_minutes place it; min_present is the share of its frames an average needs, default 0.5). None keeps every frame."
+        },
+        "cell_roi": {
+          "type": "any",
+          "units": "-",
+          "required": false,
+          "description": "Keep only cells inside or outside any region you draw (an ROI): a path to an ImageJ .roi, RoiSet.zip or mask TIFF, or a mapping with file, keep (inside or outside), min_share (share of a cell's tracked frames with its centre inside, default 0.5) and name (what the figure calls the region, default ROI). The ROI must be in the measured recording's pixels. None keeps every cell."
         },
         "hour_ticks": {
           "type": "str",
@@ -6745,7 +7253,8 @@
             "ejtk",
             "f",
             "jtk",
-            "lomb"
+            "lomb",
+            "drift"
           ]
         },
         "period_config": {
@@ -6977,7 +7486,7 @@
         "broker_policy_path": null,
         "item": null,
         "metrics": [
-          "integrated_density_mean3",
+          "corrected_expanded_integrated_density_mean3",
           "area_px",
           "speed",
           "reach_p95"
@@ -6993,9 +7502,9 @@
         "fit_method": null,
         "significance_method": null,
         "period_config": {},
-        "period_min_hours": 2.0,
-        "period_max_hours": 48.0,
-        "rhythmic_alpha": 0.05,
+        "period_min_hours": null,
+        "period_max_hours": null,
+        "rhythmic_alpha": null,
         "multiple_testing": "bh",
         "min_observations": 24,
         "min_cycles": 3.0,
@@ -7213,7 +7722,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "correction_scope": {
           "type": "str",
@@ -7518,9 +8027,9 @@
         "fit_method": null,
         "significance_method": null,
         "period_config": {},
-        "period_min_hours": 2.0,
-        "period_max_hours": 48.0,
-        "rhythmic_alpha": 0.05,
+        "period_min_hours": null,
+        "period_max_hours": null,
+        "rhythmic_alpha": null,
         "multiple_testing": "bh",
         "min_observations": 24,
         "min_cycles": 3.0,
@@ -8012,7 +8521,7 @@
         "recipient_file": null,
         "broker_policy_path": null,
         "item": null,
-        "metrics": "integrated_density_mean3",
+        "metrics": "corrected_expanded_integrated_density_mean3",
         "cells": "all",
         "bins": 12,
         "profile_bins": 24,
@@ -8220,7 +8729,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "cells": {
           "type": "str",
@@ -8355,7 +8864,7 @@
         "recipient_file": null,
         "broker_policy_path": null,
         "item": null,
-        "metrics": "integrated_density_mean3",
+        "metrics": "corrected_expanded_integrated_density_mean3",
         "bins": 12,
         "period_bins": null,
         "trace_luts": null,
@@ -8367,9 +8876,9 @@
         "fit_method": null,
         "significance_method": null,
         "period_config": {},
-        "period_min_hours": 2.0,
-        "period_max_hours": 48.0,
-        "rhythmic_alpha": 0.05,
+        "period_min_hours": null,
+        "period_max_hours": null,
+        "rhythmic_alpha": null,
         "multiple_testing": "none",
         "min_observations": 24,
         "min_cycles": 3.0,
@@ -8589,7 +9098,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "bins": {
           "type": "int",
@@ -9065,7 +9574,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "bins": {
           "type": "int",
@@ -9362,7 +9871,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "order": {
           "type": "str",
@@ -19142,7 +19651,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "audit_candidates": {
           "type": "list",
@@ -19460,7 +19969,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "audit_candidates": {
           "type": "list",
@@ -19778,7 +20287,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "audit_candidates": {
           "type": "list",
@@ -20096,7 +20605,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "audit_candidates": {
           "type": "list",
@@ -20420,7 +20929,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "audit_candidates": {
           "type": "list",
@@ -20879,13 +21388,13 @@
         "identity": null,
         "cells": "1",
         "metrics": [
-          "integrated_density_mean3"
+          "corrected_expanded_integrated_density_mean3"
         ],
         "hour_ticks": null,
         "median_window_points": null,
         "input_filters": null,
         "detrend_methods": [
-          "asymmetric_least_squares",
+          "none",
           "linear",
           "robust_linear",
           "first_difference",
@@ -20903,9 +21412,9 @@
         "fit_method": null,
         "significance_method": null,
         "period_config": {},
-        "period_min_hours": 2.0,
-        "period_max_hours": 48.0,
-        "rhythmic_alpha": 0.05,
+        "period_min_hours": null,
+        "period_max_hours": null,
+        "rhythmic_alpha": null,
         "multiple_testing": "bh",
         "min_observations": 24,
         "min_cycles": 3.0,
@@ -21135,7 +21644,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "hour_ticks": {
           "type": "str",
@@ -21433,9 +21942,9 @@
         "fit_method": null,
         "significance_method": null,
         "period_config": {},
-        "period_min_hours": 2.0,
-        "period_max_hours": 48.0,
-        "rhythmic_alpha": 0.05,
+        "period_min_hours": null,
+        "period_max_hours": null,
+        "rhythmic_alpha": null,
         "multiple_testing": "bh",
         "min_observations": 24,
         "min_cycles": 3.0,
@@ -21655,7 +22164,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "hour_ticks": {
           "type": "str",
@@ -22106,7 +22615,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "bins": {
           "type": "int",
@@ -22702,7 +23211,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "order": {
           "type": "str",
@@ -23436,7 +23945,7 @@
         "item": null,
         "identity": 44,
         "metrics": [
-          "integrated_density_mean3",
+          "corrected_expanded_integrated_density_mean3",
           "area_px",
           "turnover_index"
         ],
@@ -23464,9 +23973,9 @@
         "fit_method": null,
         "significance_method": null,
         "period_config": {},
-        "period_min_hours": 2.0,
-        "period_max_hours": 48.0,
-        "rhythmic_alpha": 0.05,
+        "period_min_hours": null,
+        "period_max_hours": null,
+        "rhythmic_alpha": null,
         "multiple_testing": "bh",
         "min_observations": 24,
         "min_cycles": 3.0,
@@ -23691,7 +24200,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "images": {
           "type": "int",
@@ -24257,7 +24766,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "bins": {
           "type": "int",
@@ -24559,7 +25068,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "max_lag": {
           "type": "float",
@@ -24668,7 +25177,7 @@
           2.8
         ],
         "line_dash_metric": "",
-        "rhythm_metric": "integrated_density_mean3",
+        "rhythm_metric": "corrected_expanded_integrated_density_mean3",
         "period_bins": [
           2.0,
           12.0,
@@ -24877,7 +25386,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "trace_luts": {
           "type": "list",
@@ -26752,7 +27261,7 @@
         "rhythmic_alpha": 0.05,
         "min_cycles": 3.0,
         "min_observations": 24,
-        "reference_metric": "integrated_density_mean3",
+        "reference_metric": "corrected_expanded_integrated_density_mean3",
         "detrend_polynomial_degree": null,
         "detrend_min_valid_fraction": null,
         "detrend_bandwidth_hours": null,
@@ -28178,7 +28687,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "min_coverage": {
           "type": "float",
@@ -28475,7 +28984,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         }
       },
       "method_version": "2026-09-21-measure-chassis-v1",
@@ -28766,7 +29275,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "bins": {
           "type": "int",
@@ -29162,7 +29671,7 @@
         "metrics": [
           "area_px",
           "ramification_index",
-          "integrated_density_mean3"
+          "corrected_expanded_integrated_density_mean3"
         ],
         "event_metric": "turnover_index",
         "event_direction": "high",
@@ -29371,7 +29880,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "event_metric": {
           "type": "str",
@@ -29690,7 +30199,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "quantile": {
           "type": "float",
@@ -30697,7 +31206,7 @@
         "item": null,
         "metrics": [
           "punctateness",
-          "integrated_density_mean3"
+          "corrected_expanded_integrated_density_mean3"
         ],
         "regime": null,
         "window": 6,
@@ -30905,7 +31414,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "regime": {
           "type": "int",
@@ -31966,7 +32475,7 @@
         "broker_policy_path": null,
         "item": null,
         "metrics": [
-          "integrated_density_mean3"
+          "corrected_expanded_integrated_density_mean3"
         ],
         "bins": 24,
         "trace_luts": "twilight_shifted"
@@ -32173,7 +32682,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "bins": {
           "type": "int",
@@ -32278,12 +32787,12 @@
           "best_period_hours",
           "best_phase_fraction",
           "area_px",
-          "integrated_density_mean3",
+          "corrected_expanded_integrated_density_mean3",
           "mean_speed",
           "turnover_index",
           "ramification_index"
         ],
-        "rhythm_metric": "integrated_density_mean3",
+        "rhythm_metric": "corrected_expanded_integrated_density_mean3",
         "dilation": null,
         "min_hours": 1.0,
         "max_pairs": 30,
@@ -32491,7 +33000,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "rhythm_metric": {
           "type": "str",
@@ -32606,7 +33115,7 @@
         "broker_policy_path": null,
         "item": null,
         "metrics": [
-          "turnover_index:integrated_density_mean3"
+          "turnover_index:corrected_expanded_integrated_density_mean3"
         ],
         "max_lag": 12.0
       },
@@ -32812,7 +33321,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "max_lag": {
           "type": "float",
@@ -33406,7 +33915,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring",
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel",
           "choices": [
             "occupancy",
             "intersections"
@@ -33524,7 +34033,7 @@
         "item": null,
         "metrics": [
           "area_px",
-          "integrated_density_mean3",
+          "corrected_expanded_integrated_density_mean3",
           "skeleton_branches",
           "solidity",
           "ramification_index",
@@ -33732,7 +34241,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "hues": {
           "type": "list",
@@ -34355,7 +34864,7 @@
           "type": "list",
           "units": "-",
           "required": false,
-          "description": "which measured columns the figure draws, comma separated; see its docstring"
+          "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
         },
         "bins": {
           "type": "int",
@@ -34826,7 +35335,7 @@
         "map_assignment": "occupancy_weighted_mean",
         "map_luts": [],
         "map_range": "robust",
-        "reporter_metric": "integrated_density_mean3",
+        "reporter_metric": "corrected_expanded_integrated_density_mean3",
         "underlay": [],
         "underlay_luts": [],
         "underlay_weights": [],
@@ -34834,9 +35343,9 @@
         "fit_method": null,
         "significance_method": null,
         "period_config": {},
-        "period_min_hours": 2.0,
-        "period_max_hours": 48.0,
-        "rhythmic_alpha": 0.05,
+        "period_min_hours": null,
+        "period_max_hours": null,
+        "rhythmic_alpha": null,
         "multiple_testing": "none",
         "min_observations": 24,
         "min_cycles": 3.0,
@@ -35083,7 +35592,7 @@
           "type": "str",
           "units": "-",
           "required": false,
-          "description": "Reporter measurement used for tissue period maps; choose corrected_mean for an older saved run without the three-frame total column."
+          "description": "Reporter measurement: a light measure by name (total, total_as_drawn, total_size_removed, total_with_background, per_pixel) or a saved column."
         },
         "underlay": {
           "type": "list",
@@ -36245,7 +36754,7 @@
         "recipient_file": null,
         "broker_policy_path": null,
         "item": null,
-        "reporter_metric": "integrated_density_mean3",
+        "reporter_metric": "corrected_expanded_integrated_density_mean3",
         "barcode_scale": "cell"
       },
       "parameter_details": {
@@ -36448,7 +36957,7 @@
           "type": "str",
           "units": "-",
           "required": false,
-          "description": "Reporter measurement used for tissue period maps; choose corrected_mean for an older saved run without the three-frame total column."
+          "description": "Reporter measurement: a light measure by name (total, total_as_drawn, total_size_removed, total_with_background, per_pixel) or a saved column."
         },
         "barcode_scale": {
           "type": "str",
@@ -37062,6 +37571,13 @@
       "description": "Rolling-baseline windows to compare, in hours. A window with no fully supported centre sample is refused rather than filled with edge reflections."
     },
     {
+      "name": "best_stretch",
+      "type": "any",
+      "units": "-",
+      "required": false,
+      "description": "Analyse and draw only each cell's most rhythmic stretch: '5 days', '36 h', or a mapping with days or hours and Circadian Workbench's stretch settings. None uses the whole recording."
+    },
+    {
       "name": "bin_hours",
       "type": "float",
       "units": "-",
@@ -37221,6 +37737,13 @@
       "units": "-",
       "required": false,
       "description": "Cell lut."
+    },
+    {
+      "name": "cell_roi",
+      "type": "any",
+      "units": "-",
+      "required": false,
+      "description": "Keep only cells inside or outside any region you draw (an ROI): a path to an ImageJ .roi, RoiSet.zip or mask TIFF, or a mapping with file, keep (inside or outside), min_share (share of a cell's tracked frames with its centre inside, default 0.5) and name (what the figure calls the region, default ROI). The ROI must be in the measured recording's pixels. None keeps every cell."
     },
     {
       "name": "cells",
@@ -38737,6 +39260,19 @@
       "required": false
     },
     {
+      "name": "light_measure",
+      "type": "str",
+      "units": "-",
+      "required": false,
+      "choices": [
+        "total",
+        "total_size_removed",
+        "total_with_background",
+        "per_pixel"
+      ],
+      "description": "How each cell's light is measured for period tests and timing: total light with the background removed (total), also with outline size removed, with the background left in, or per pixel."
+    },
+    {
       "name": "line_dash_metric",
       "type": "str",
       "units": "-",
@@ -39133,7 +39669,7 @@
       "type": "list",
       "units": "-",
       "required": false,
-      "description": "which measured columns the figure draws, comma separated; see its docstring"
+      "description": "which measured columns the figure draws, comma separated; light also by name: total, total_as_drawn, total_size_removed, total_with_background, per_pixel"
     },
     {
       "name": "microns_per_pixel",
@@ -39190,6 +39726,20 @@
       "units": "-",
       "required": false,
       "description": "fewest measured timepoints required before a trace is tested"
+    },
+    {
+      "name": "min_readings",
+      "type": "int",
+      "units": "-",
+      "required": false,
+      "description": "Fewest readings a cell needs to be scaled and added."
+    },
+    {
+      "name": "min_tracked_hours",
+      "type": "float",
+      "units": "-",
+      "required": false,
+      "description": "Shortest total time a cell must be tracked to be scaled and added; shorter cells still count in the total light."
     },
     {
       "name": "minimum_aspect",
@@ -40008,7 +40558,7 @@
       "type": "str",
       "units": "-",
       "required": false,
-      "description": "Reporter measurement used for tissue period maps; choose corrected_mean for an older saved run without the three-frame total column."
+      "description": "Reporter measurement: a light measure by name (total, total_as_drawn, total_size_removed, total_with_background, per_pixel) or a saved column."
     },
     {
       "name": "required_grades",
@@ -41033,6 +41583,13 @@
       "required": false
     },
     {
+      "name": "timepoints",
+      "type": "any",
+      "units": "-",
+      "required": false,
+      "description": "Read each trace every few hours instead of at every frame: a spacing such as 2 h, which averages all frames of each window, or a mapping with every_hours and Workbench settings (method=nearest takes one reading; first, window_minutes and tolerance_minutes place it; min_present is the share of its frames an average needs, default 0.5). None keeps every frame."
+    },
+    {
       "name": "times_h",
       "type": "list",
       "units": "h",
@@ -41587,14 +42144,6 @@
     "composite_video.input_glob",
     "composite_video.time_label_band_height",
     "cosmic_ray_preview.output_formats",
-    "photon_imaging.claim",
-    "photon_imaging.compression_level",
-    "photon_imaging.crf",
-    "photon_imaging.font_directory",
-    "photon_imaging.font_regular",
-    "photon_imaging.fps",
-    "photon_imaging.legend_font_size",
-    "photon_imaging.reuse",
     "display_filter.black_point_pct",
     "display_filter.compression_level",
     "display_filter.frame_interval_h",
@@ -41616,11 +42165,14 @@
     "extract_traces.channels",
     "extract_traces.reuse",
     "frames_figure.output_formats",
-    "three_channel_imaging_video.crf",
-    "three_channel_imaging_video.fps",
-    "three_channel_imaging_video.frame_interval_seconds",
-    "three_channel_imaging_video.green_display_percentiles",
-    "three_channel_imaging_video.red_display_percentiles",
+    "photon_imaging.claim",
+    "photon_imaging.compression_level",
+    "photon_imaging.crf",
+    "photon_imaging.font_directory",
+    "photon_imaging.font_regular",
+    "photon_imaging.fps",
+    "photon_imaging.legend_font_size",
+    "photon_imaging.reuse",
     "publication_workbook.output_path",
     "publication_workbook.overwrite",
     "publication_workbook.public_sources",
@@ -41662,6 +42214,11 @@
     "stack_to_mp4.signal_channel",
     "test_rhythm.labels",
     "test_rhythm.reuse",
+    "three_channel_imaging_video.crf",
+    "three_channel_imaging_video.fps",
+    "three_channel_imaging_video.frame_interval_seconds",
+    "three_channel_imaging_video.green_display_percentiles",
+    "three_channel_imaging_video.red_display_percentiles",
     "trace_panel.poly_edge_h",
     "trace_panel.smooth_frames",
     "track.claim",

@@ -110,7 +110,7 @@ def test_native_component_grid_tests_once_and_stacks_every_wave(monkeypatch):
         return dict(settings=settings, tests=[dict(component=1, status='ok', empirical_p_uncorrected=.2),
                                               dict(component=2, status='ok', empirical_p_uncorrected=.01)])
     monkeypatch.setattr(workbench, 'test_fft_component_view', testing)
-    frame = prepared()['analyses']['table'].query('identity == 3').rename(columns={'raw_value': 'integrated_density'})
+    frame = prepared()['analyses']['table'].query('identity == 3').rename(columns={'raw_value': 'corrected_expanded_integrated_density'})
     source = SimpleNamespace(table=lambda _: frame.copy(), figure_theme='classic', stem='MCG_04')
     options = {option.name: option.default for option in load()['cell_grid'].options}
     options.update(analysis='compare_periods/fft_nlls_components', preprocessing=None,

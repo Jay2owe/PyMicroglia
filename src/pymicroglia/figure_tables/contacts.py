@@ -1,4 +1,5 @@
 """Prepare original contact-network permutations and drawing tables."""
+from ..measure.signal import DEFAULT_REPORTER_METRIC
 import textwrap
 import numpy as np
 import pandas as pd
@@ -16,7 +17,7 @@ DEFAULT_METRICS = [
     "best_period_hours",
     "best_phase_fraction",
     "area_px",
-    "integrated_density_mean3",
+    DEFAULT_REPORTER_METRIC,
     "mean_speed",
     "turnover_index",
     "ramification_index",
@@ -28,6 +29,8 @@ LABELS = {
     "best_phase_fraction": "Peak position",
     "area_px": "Cell area",
     "integrated_density_mean3": "Reporter total, 3-frame mean",
+    "corrected_integrated_density_mean3": "Reporter total, background removed, 3-frame mean",
+    DEFAULT_REPORTER_METRIC: "Reporter total, bigger outline, background removed, 3-frame mean",
     "mean_speed": "Movement speed",
     "turnover_index": "Footprint turnover",
     "ramification_index": "Ramification",
@@ -39,6 +42,8 @@ MATRIX_LABELS = {
     "best_phase_fraction": "Peak\nposition",
     "area_px": "Cell\narea",
     "integrated_density_mean3": "Reporter total\n3-frame mean",
+    "corrected_integrated_density_mean3": "Reporter total\n3-frame mean",
+    DEFAULT_REPORTER_METRIC: "Reporter total\n3-frame mean",
     "mean_speed": "Movement\nspeed",
     "turnover_index": "Footprint\nturnover",
     "ramification_index": "Ramification",

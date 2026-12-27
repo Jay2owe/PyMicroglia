@@ -24,6 +24,7 @@ from typing import Any, Mapping, Sequence
 from auto_organotypic import conventions as _conventions
 from auto_organotypic import recording_labels as _recording_labels
 
+from ..measure.signal import DEFAULT_LIGHT_MEASURE
 from ..review import Review
 from . import (PipelineResult, StageLog, append_runs_index, check_stage_order,
                read_manifest, run_folder, slug, write_manifest)
@@ -487,12 +488,13 @@ def run(folder=None, *,
         (tracked_cell_grid, image_grid_options),
         (tracked_cell_video_grid, video_grid_options))
         if enabled and settings.get("significant_period_only")]
-    period_channels = {int(settings.get("trace_channel", 1))
-                       for settings in active_period_grids}
-    if len(period_channels) > 1:
-        raise ValueError("the automated period filter needs one shared "
-                         "trace_channel across cell grids")
-    period_trace_channel = next(iter(period_channels), 1)
+    shared_reading = {}
+    for name, default in (("trace_channel", 1), ("light_measure", DEFAULT_LIGHT_MEASURE)):
+        chosen = {type(default)(settings.get(name, default)) for settings in active_period_grids}
+        if len(chosen) > 1:
+            raise ValueError("the automated period filter needs one shared "
+                             f"{name} across cell grids")
+        shared_reading[name] = next(iter(chosen), default)
     tracked_cell_grid_options = image_grid_options
     tracked_cell_video_grid_options = video_grid_options
 
@@ -687,7 +689,7 @@ def run(folder=None, *,
                 period_results = _shared_cell_periods(
                     downstream_tracking, handoff, where.path,
                     recipe=shared_period_recipe,
-                    trace_channel=period_trace_channel)
+                    **shared_reading)
                 entry["recordings"] = len(period_results)
                 entry["significant_supported_cells"] = sum(
                     sum(bool(decision["significant_period"])

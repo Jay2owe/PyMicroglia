@@ -179,3 +179,34 @@ def test_full_reporter_overlay_legend_fits_narrow_native_grid_without_small_text
         assert all(t.get_fontsize()==18 for t in figure.legends[0].texts)
     finally:
         plt.close(figure)
+
+
+def test_adding_a_one_line_title_keeps_the_grid_margins_and_more_text_makes_room():
+    from types import SimpleNamespace
+    from pymicroglia.visualisation.panels.wording import finish
+    table, settings = data()
+    for subtitle, automatic in (('', False), ('A second line', True)):
+        figure, axes = draw(table, dict(settings, title=''), canvas=plt.figure(layout='constrained'))
+        try:
+            finish(figure, SimpleNamespace(title='Cells', subtitle=subtitle, footnote='', note=''))
+            assert (figure.get_layout_engine() is not None) == automatic
+            figure.canvas.draw(); renderer = figure.canvas.get_renderer()
+            if not automatic:
+                legend = figure.legends[0].get_window_extent(renderer)
+                assert legend.y0 >= axes[0]._left_title.get_window_extent(renderer).y1
+                assert legend.y1 <= figure.texts[-1].get_window_extent(renderer).y0
+        finally:
+            plt.close(figure)
+
+
+def test_a_long_period_label_never_covers_the_cell_name():
+    from matplotlib.backends.backend_agg import RendererAgg
+    table, settings = data()
+    figure, axes = draw(table, dict(settings, identity_annotations={1: '17.3 h (limited), q=1.1e-08', 2: '24 h'}), canvas=plt.figure())
+    try:
+        renderer = RendererAgg(int(figure.bbox.width), int(figure.bbox.height), figure.dpi)
+        for ax in axes:
+            assert ax._left_title.get_window_extent(renderer).x1 < ax._right_title.get_window_extent(renderer).x0
+        assert axes[0]._left_title.get_fontsize() == 20
+    finally:
+        plt.close(figure)

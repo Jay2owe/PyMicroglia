@@ -1,4 +1,5 @@
 """Prepare tracker-channel rhythm estimates through the shared Workbench gateway."""
+from ..measure.signal import DEFAULT_REPORTER_METRIC, LIGHT_MEASURES
 import numpy as np
 import pandas as pd
 from .. import workbench
@@ -18,11 +19,12 @@ def prepare(source,options):
     rhythm_params = resolved['params']
     detrending = {name: resolved[name] for name in workbench.DETREND_DEFAULTS}
     metrics = [metric for metric in metrics if metric in combined]
-    if 'integrated_density_mean3' in frame:
-        measured = frame.groupby('hours', as_index=False)['integrated_density_mean3'].median()
+    light = next((name for name in (DEFAULT_REPORTER_METRIC, LIGHT_MEASURES['total_as_drawn'].mean3, 'integrated_density_mean3') if name in frame), None)
+    if light is not None:
+        measured = frame.groupby('hours', as_index=False)[light].median()
         combined = combined.merge(measured, on='hours', how='left')
-        if 'integrated_density_mean3' not in metrics:
-            metrics.append('integrated_density_mean3')
+        if light not in metrics:
+            metrics.append(light)
     traces = combined[['hours', *metrics]].melt(id_vars='hours', var_name='channel', value_name='value').dropna(subset=['hours', 'value'])
     fits = workbench.estimate_grouped_rhythms(traces, group_columns=['channel'], value_column='value', params=rhythm_params, method=resolved['method'], significance_method=resolved['significance_method'], detrend=resolved['detrend'], detrend_window_hours=resolved['detrend_window_hours'], min_observations=resolved['min_observations'], correction=resolved['multiple_testing'], min_cycles=resolved['min_cycles'])
     generator = np.random.default_rng(20260825)
@@ -50,7 +52,7 @@ def prepare(source,options):
                 null_amplitudes.append(float(null_amplitude) / scale)
         surrogate_amplitude = float(np.mean(null_amplitudes)) if null_amplitudes else np.nan
         row = fitted.to_dict()
-        row.update({'kind': 'measurement' if channel == 'integrated_density_mean3' else 'tracker', 'relative_fit_amplitude': relative_amplitude, 'surrogate_amplitude': surrogate_amplitude, 'excess': relative_amplitude - surrogate_amplitude, 'surrogate_count': len(null_amplitudes)})
+        row.update({'kind': 'measurement' if channel == light else 'tracker', 'relative_fit_amplitude': relative_amplitude, 'surrogate_amplitude': surrogate_amplitude, 'excess': relative_amplitude - surrogate_amplitude, 'surrogate_count': len(null_amplitudes)})
         rows.append(row)
     data = pd.DataFrame(rows)
     standard=[]

@@ -13,6 +13,7 @@ from auto_organotypic.render.outlines import (DEFAULT_COLOUR,
                                               DEFAULT_OPACITY,
                                               DEFAULT_WIDTH_PX)
 
+from ..measure.signal import DEFAULT_LIGHT_MEASURE
 from .cell_tiles import cell_tiles
 from .cell_selection import select_cell_tiles
 from .cell_display import prepare_cell_display
@@ -27,6 +28,7 @@ def cell_video_grid(raw, labels, *, output_dir=None, output_name=None,
                     tile_size_px: int | None = None,
                     clamp_to_frame: bool = True,
                     trace_channel: int = 1,
+                    light_measure: str = DEFAULT_LIGHT_MEASURE,
                     max_trace_gap_h: float = 4.0,
                     missing_centre: str = "interpolate",
                     centre_smoothing_frames: int = 5,
@@ -120,7 +122,8 @@ def cell_video_grid(raw, labels, *, output_dir=None, output_name=None,
         candidates = cell_tiles(
             raw, labels, source_frame_offset=source_frame_offset,
             frame_interval_h=video_options.get("frame_interval_h"),
-            crop_basis="own_cell", trace_channel=trace_channel)
+            crop_basis="own_cell", trace_channel=trace_channel,
+            light_measure=light_measure)
         selected, selection = select_cell_tiles(
             candidates, raw=raw, significant_period_only=significant_period_only,
             period_recipe=period_recipe, period_decisions=period_decisions,
@@ -141,7 +144,8 @@ def cell_video_grid(raw, labels, *, output_dir=None, output_name=None,
         clamp_to_frame=clamp_to_frame,
         um_per_px=source_um_per_px,
         pixel_scale_bar=bool(video_options["scale_bar"]),
-        trace_channel=trace_channel, missing_centre=missing_centre,
+        trace_channel=trace_channel, light_measure=light_measure,
+        missing_centre=missing_centre,
         centre_smoothing_frames=centre_smoothing_frames,
         centre_deadband_fraction=centre_deadband_fraction,
         centre_method=centre_method,

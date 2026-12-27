@@ -44,7 +44,7 @@ def resolve_analysis_options(params: dict, option: Any) -> dict[str, Any]:
         raise ValueError('period_config must be a JSON object')
     methods = list(inherited.get('period_methods', []))
     for required in (method, significance_method):
-        if required not in methods:
+        if required not in methods and required != wb.DRIFT_TEST:
             methods.append(required)
     resolved_params = {**inherited, **detrending, 'period_search_hours': [low, high], 'period_estimation_method': method, 'primary_rhythm_test': significance_method, 'period_methods': methods, 'rhythmic_alpha': alpha, 'multiple_testing': correction, 'min_observations': min_observations, 'min_cycles_for_confident_period': min_cycles, 'workbench_config': {**dict(inherited.get('workbench_config') or {}), **extra}}
     return {'params': resolved_params, 'method': method, 'significance_method': significance_method, 'period_min_hours': low, 'period_max_hours': high, 'rhythmic_alpha': alpha, 'multiple_testing': correction, 'min_observations': min_observations, 'min_cycles': min_cycles, **detrending}
@@ -58,8 +58,8 @@ def scientific_options() -> dict[str, dict[str, Any]]:
     config = wb.argument_group()
     mapping = {'fit_method': 'period_method', 'period_methods': 'period_methods', 'significance_method': 'period_method', 'secondary_significance_method': 'period_method', 'period_min_hours': 'period_min_hours', 'period_max_hours': 'period_max_hours', 'rhythmic_alpha': 'periodogram_alpha', **{name: 'period_' + name for name in wb.DETREND_DEFAULTS}, 'detrend_methods': 'period_detrend'}
     entries = {name: {**deepcopy(config[key]), 'reference': 'config.' + key} for name, key in mapping.items()}
-    for name in ('significance_method', 'secondary_significance_method'):
-        entries[name]['allowed'] = list(wb.SIGNIFICANCE_METHODS)
+    for name, allowed in (('significance_method', wb.RHYTHM_TESTS), ('secondary_significance_method', wb.SIGNIFICANCE_METHODS)):
+        entries[name]['allowed'] = list(allowed)
         entries[name]['role'] = 'Significance test, selected separately from period estimation.'
     entries['rhythmic_alpha']['references'] = ['config.periodogram_alpha', 'config.jtk_alpha']
     entries['rhythmic_alpha']['role'] = 'Explicit threshold also supplied to rank tests and family correction.'

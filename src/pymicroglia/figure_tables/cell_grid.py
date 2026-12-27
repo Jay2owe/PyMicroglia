@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 from .. import workbench
+from ..measure.signal import DEFAULT_LIGHT_MEASURE, LIGHT_MEASURES
 
 DEFAULT_PREPROCESSING = {'mean_frames': 3, 'detrend': workbench.DEFAULT_DETREND_METHOD}
-COMMON_DEFAULTS = {'metrics': ['integrated_density'], 'cells': 'all',
+COMMON_DEFAULTS = {'metrics': [LIGHT_MEASURES[DEFAULT_LIGHT_MEASURE].column], 'cells': 'all',
                    'preprocessing': DEFAULT_PREPROCESSING, 'grid_rows': None, 'grid_columns': None}
 PRIMARY_OPTIONS = ('analysis', 'metrics', 'cells', 'grid_columns', 'reference_metric')
 
@@ -105,11 +106,11 @@ def validate_options(options):
             normalization = params.get('trace_normalization', 'minmax')
             units = {( 'Self-normalized' if normalization != 'none' and layer in {'processed', 'fit'}
                        else describe(metric).unit_text(None))
-                     for metric in options.get('metrics', ['integrated_density'])
+                     for metric in options.get('metrics', COMMON_DEFAULTS['metrics'])
                      for layer in presentation['trace_layers']}
             if presentation['fft_components']:
                 units.update('Self-normalized' if normalization != 'none' else describe(metric).unit_text(None)
-                             for metric in options.get('metrics', ['integrated_density']))
+                             for metric in options.get('metrics', COMMON_DEFAULTS['metrics']))
             if len(units) > 1:
                 raise ValueError('Overlay layers have different units or normalization; use stack/separate, or set trace_normalization to none for compatible measurements')
     else:

@@ -294,6 +294,17 @@ PERIOD_METHODS: dict[str, dict[str, Any]] = {
 SIGNIFICANCE_METHODS: tuple[str, ...] = tuple(
     key for key, entry in PERIOD_METHODS.items() if entry["gives_significance"]
 )
+#: Workbench's test for a rhythm beyond a slow reporter's own wandering. It
+#: tests all cells of a recording together, so :func:`drift_tests` runs it and
+#: the one-trace estimators cannot.
+DRIFT_TEST = "drift"
+DRIFT_TEST_LABEL = "Rhythm against slow drift"
+DRIFT_TEST_ELSEWHERE = (
+    "the slow-drift test reads all cells of a recording together, so it is available in the "
+    "rhythms measurement, the cell trace grids and the image and video cell selection; "
+    "choose another significance test here")
+#: Every value a ``significance_method`` setting accepts.
+RHYTHM_TESTS: tuple[str, ...] = (*SIGNIFICANCE_METHODS, DRIFT_TEST)
 NORMALIZATION_METHODS: dict[str, dict[str, Any]] = {
     str(entry["key"]): dict(entry)
     for entry in cw.normalization_methods().data["methods"]
@@ -430,6 +441,110 @@ def filter_rhythm_trace(hours, values, filtering):
     return {**deepcopy(completed.data), "workbench_run_record": deepcopy(completed.run_record)}
 
 
+def stretch_settings(value):
+    """``best_stretch`` as Workbench settings: "5 days", "36 h", or a mapping with days or hours.
+
+    None means the whole recording. A mapping also takes Workbench's own settings,
+    such as ``period_min_hours`` and ``test``.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        import re
+        found = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(days?|d|hours?|h)\s*", value.lower())
+        if not found:
+            raise ValueError("best_stretch is a length such as '5 days' or '36 h'")
+        value = {"days" if found[2].startswith("d") else "hours": float(found[1])}
+    if not isinstance(value, dict) or ("days" in value) == ("hours" in value):
+        raise ValueError("best_stretch needs a length: '5 days', '36 h', or a mapping with days or hours")
+    from circadian_workbench import stretches
+
+    settings = {key: item for key, item in value.items() if key != "days"}
+    if "days" in value:
+        if isinstance(value["days"], bool) or not isinstance(value["days"], (int, float)):
+            raise ValueError("best_stretch days must be a number")
+        settings["hours"] = 24.0 * value["days"]
+    return stretches.check_stretch(settings)
+
+
+def best_stretch(hours, values, stretch):
+    """The most rhythmic stretch of one prepared trace, from Workbench, with its run record."""
+    completed = cw.best_stretch(hours, values, stretch=stretch)
+    return {**deepcopy(completed.data), "workbench_run_record_json": run_record_json(completed.run_record)}
+
+
+def sampling_settings(value):
+    """``timepoints`` as Workbench settings: "2 h", or a mapping with every_hours.
+
+    None keeps every frame. A length alone averages all frames of each window;
+    ``{"every_hours": 2, "method": "nearest"}`` takes one reading instead. A
+    mapping also takes Workbench's first, tolerance_minutes and window_minutes,
+    and ``min_present``, the share of its frames an average needs (default half).
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        import re
+        found = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:hours?|h)\s*", value.lower())
+        if not found:
+            raise ValueError("timepoints is a spacing such as '2 h', or a mapping with every_hours")
+        value = {"every_hours": float(found[1])}
+    if not isinstance(value, dict):
+        raise ValueError("timepoints is a spacing such as '2 h', or a mapping with every_hours")
+    from circadian_workbench import timepoints
+
+    settings = {"method": "average", **value}
+    present = settings.pop("min_present", .5)
+    if isinstance(present, bool) or not isinstance(present, (int, float)) or not 0 <= present <= 1:
+        raise ValueError("timepoints min_present must be from 0 to 1")
+    settings = timepoints.check_timepoints(settings)
+    if isinstance(settings["first"], str):
+        raise ValueError("timepoints first must be hours on the recording's clock")
+    return {**settings, "min_present": float(present)}
+
+
+def sample_trace(hours, values, sampling):
+    """One trace read as ``sampling`` asks. ``hours`` is the recording's whole clock."""
+    from circadian_workbench import timepoints
+
+    settings = {key: item for key, item in sampling.items() if key != "min_present"}
+    return timepoints.sample_values(hours, values, settings, min_present=sampling["min_present"])
+
+
+def sampled_params(params, hours, sampling):
+    """The same analysis for a sampled trace: the baseline stays as stiff per hour as on every frame.
+
+    Workbench is told the spacing, so its bin matches it even beyond the 3 h a bin
+    is otherwise limited to. Every reading is already on a timepoint and is kept as it is.
+    """
+    from circadian_workbench import timepoints
+
+    step, every = float(np.median(np.diff(np.asarray(hours, float)))), sampling["every_hours"]
+    given = dict(params.get("workbench_config") or {})
+    return {**params, "detrend_asls_smoothness": timepoints.same_stiffness(params["detrend_asls_smoothness"], step, every),
+            "workbench_config": {"bin_minutes": min(60. * every, 180.), **given, "timepoints": {"every_hours": every}}}
+
+
+def remove_baseline(hours, values, params):
+    """A trace on an even clock minus its baseline. Gaps are bridged to fit it, and stay blank."""
+    from circadian_workbench import timepoints
+
+    hours, values = np.asarray(hours, float), np.asarray(values, float)
+    bridged = timepoints.bridge_gaps(values)
+    covered, out = np.isfinite(bridged), np.full(values.shape, np.nan)
+    if covered.sum() >= 2:
+        out[covered] = np.asarray(detrend_trace(hours[covered], bridged[covered], params)["values"], float)
+    out[~np.isfinite(values)] = np.nan
+    return out
+
+
+def add_traces(rows):
+    """Traces of one recording added together, never divided, and how many were present each time."""
+    from circadian_workbench import timepoints
+
+    return timepoints.add_traces(rows)
+
+
 def frame_window_mean(values, frames, window: int):
     """Workbench's moving mean over ``window`` consecutive native frames.
 
@@ -514,10 +629,59 @@ def resolve_significance_method(method: str, significance_method: str | None = N
     if method not in PERIOD_METHODS:
         raise ValueError(f"unknown period method {method!r}")
     selected = significance_method or (method if method in SIGNIFICANCE_METHODS else "lomb")
-    if selected not in SIGNIFICANCE_METHODS:
+    if selected not in RHYTHM_TESTS:
         raise ValueError(
-            f"{selected!r} cannot test rhythmicity; choose " + ", ".join(SIGNIFICANCE_METHODS))
+            f"{selected!r} cannot test rhythmicity; choose " + ", ".join(RHYTHM_TESTS))
     return selected
+
+
+def rhythm_test_label(key: str) -> str:
+    return DRIFT_TEST_LABEL if key == DRIFT_TEST else PERIOD_METHODS[key]["label"]
+
+
+def drift_tests(traces: dict, params: dict) -> dict:
+    """Workbench's drift test on every cell of one recording, together.
+
+    ``traces`` maps a cell to its ``(hours, values)``, one value per frame. Give
+    all the recording's cells: the drift is learned from them, so a cell's
+    p-value depends on which cells are in the call. Returns ``{cell: row}`` with
+    ``p_value``, ``status``, ``reason`` and Workbench's rough ``period_hours``.
+    P-values are uncorrected; the caller corrects its own family.
+    """
+    if not traces:
+        return {}
+    clock = np.unique(np.concatenate([np.asarray(hours, float) for hours, _ in traces.values()]))
+    config = {"bin_minutes": sample_interval_minutes(clock),
+              "jtk_seed": params.get("jtk_seed", PERIOD_ANALYSIS_DEFAULTS["jtk_seed"]),
+              "jtk_alpha": float(params.get("rhythmic_alpha", PERIOD_ANALYSIS_DEFAULTS["rhythmic_alpha"])),
+              **deepcopy(dict(params.get("workbench_config") or {})), "jtk_correction": "none"}
+    recordings = []
+    for name, (hours, values) in traces.items():
+        row = np.full(clock.size, np.nan)
+        row[np.searchsorted(clock, np.asarray(hours, float))] = np.asarray(values, float)
+        recordings.append({"trace": {"hours": clock.tolist(), "name": str(name),
+                                     "values": [float(v) if np.isfinite(v) else None for v in row]}})
+    try:
+        completed = cw.call("rhythmicity", recordings=recordings, config=config,
+                            rhythmicity_method=DRIFT_TEST)
+    except (ValueError, cw.WorkbenchError) as error:
+        if "drift" not in cw_rhythmicity_methods():
+            raise RuntimeError(
+                f"the installed Circadian Workbench {WORKBENCH_VERSION} has no slow-drift test; "
+                "install a version with rhythmicity(method='drift') or choose another "
+                "significance_method") from error
+        raise
+    # One record covers the call and holds every trace, so only the first cell carries it.
+    first = next(iter(traces))
+    shared = json.dumps({"recorded_with_cell": str(first)})
+    return {name: {**row, "workbench_run_record_json": (
+                run_record_json(completed.run_record) if name == first else shared)}
+            for name, row in zip(traces, completed.data["rows"], strict=True)}
+
+
+def cw_rhythmicity_methods() -> tuple[str, ...]:
+    from circadian_workbench import rhythm_detection
+    return tuple(rhythm_detection._METHODS)
 
 # Public statistical modules, owned and tested by Circadian Workbench.
 statistics = cw.statistics

@@ -1,4 +1,5 @@
 """Prepare all six original tissue maps before drawing."""
+from ..measure.signal import DEFAULT_REPORTER_METRIC
 import numpy as np
 import pandas as pd
 import tifffile
@@ -46,7 +47,7 @@ def prepare(source,options):
     aux['speed_cells.csv']=cells.assign(summary_operation=options['map_summary']);record('speed',array,table,'value',str(options['map_summary']).capitalize()+' cell speed ('+describe(SPEED_METRIC).unit_text(source.interval)+')',limits)
     rhythm,fits,_,params=analyse_rhythm_maps(source,options,frame,[INTENSITY_PERIOD_METRIC])
     array,table,cells,limits=cell_metric(labels,rhythm[INTENSITY_PERIOD_METRIC],metric=INTENSITY_PERIOD_METRIC,assignment=assignment,range_mode='full',limits=tuple(params['period_search_hours']),allow_empty=True)
-    reporter_metric=str(options.get('reporter_metric','integrated_density_mean3'))
+    reporter_metric=str(options.get('reporter_metric',DEFAULT_REPORTER_METRIC))
     intensity=fits.loc[fits.metric.eq(reporter_metric)];supported,exploratory=_period_support_masks(labels,intensity)
     yy=table.row.to_numpy(int);xx=table.column.to_numpy(int)
     table['has_supported_contributor']=supported[yy,xx];table['has_exploratory_contributor']=exploratory[yy,xx]

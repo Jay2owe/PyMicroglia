@@ -1,4 +1,5 @@
 """Independent figures for saved mask changes, outline history, cards and barcode."""
+from ...measure.signal import DEFAULT_REPORTER_METRIC
 from ._declare import Figure, View, Input, Option, figure
 from ..panels import mask_changes, outline_history, cell_cards, recording_barcode
 
@@ -27,5 +28,5 @@ figure(Figure("recording_barcode", "Saved cell measurements across native frames
     views=(View("barcode", recording_barcode.barcode, needs=("labels", "raw")),),
     reads=(Input("labels"), Input("raw")),
     prepare="pymicroglia.figure_tables.recording_barcode:prepare",
-    options=(Option("reporter_metric", "integrated_density_mean3"), Option("barcode_scale", "cell")),
+    options=(Option("reporter_metric", DEFAULT_REPORTER_METRIC), Option("barcode_scale", "cell")),
     purpose="review", grammar="heatmap"))

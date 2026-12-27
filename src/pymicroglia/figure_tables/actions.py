@@ -23,6 +23,8 @@ def draw(key, run, *, stem=None, view=None, theme="pyflash", output_dir=None,
     from .saved import Tables
     from ..visualisation.text import resolve
     from .export_options import take
+    from .. import workbench
+    from ..measure.signal import available_light, measurement_names, resolve_light_settings
     export=take(options)
     spec = load()[key]
     item = options.pop("item", None)
@@ -33,6 +35,12 @@ def draw(key, run, *, stem=None, view=None, theme="pyflash", output_dir=None,
     selected = spec.views if view is None else (spec.view(view),)
     settings = {o.name:o.default for o in spec.options}
     settings.update(options)
+    settings = resolve_light_settings(settings)
+    choices = {o.name:o.choices for o in spec.options}
+    for name, value in settings.items():
+        if 'significance_method' in name and workbench.DRIFT_TEST not in choices[name] and (
+                value == workbench.DRIFT_TEST or isinstance(value, (list, tuple)) and workbench.DRIFT_TEST in value):
+            raise ValueError(workbench.DRIFT_TEST_ELSEWHERE)
     if spec.saved:
         from .._results import figure_plans
         from .pipeline_inputs import SavedInputs
@@ -49,6 +57,7 @@ def draw(key, run, *, stem=None, view=None, theme="pyflash", output_dir=None,
                 raise ValueError("Saved figure item belongs to a different figure")
         settings.update(declared["options"])
         settings.update(options)
+        settings = resolve_light_settings(settings)
         source = SavedInputs(run=run,spec=spec,item=declared["name"],options=settings,binding=declared["pipeline"],text=text)
         module,function = spec.prepare.split(":")
         page = getattr(importlib.import_module(module),function)(source)
@@ -59,6 +68,10 @@ def draw(key, run, *, stem=None, view=None, theme="pyflash", output_dir=None,
                          output_formats=output_formats,dpi=dpi,overwrite=overwrite,
                          fig_width_in=fig_width_in,fig_height_in=fig_height_in,**export)
     source = Tables(run, stem)
+    columns = source.saved_columns('cell_frame')
+    settings = {name: value if name in options else available_light(value, columns) if 'metric' in name else value
+                for name, value in settings.items()}
+    source.wanted_columns = measurement_names(settings)
     source.figure_theme = theme
     source.requested_views=tuple(v.key for v in selected)
     module, function = spec.prepare.split(":")

@@ -10,9 +10,10 @@ outside it that belongs to no other cell. Comparing a cell to the field beside
 it rather than to a single number for the whole image is what stops slow
 illumination drift being read as biology.
 
-The default reporter readout is the uncorrected sum inside the mask, averaged
-over three consecutive observed frames. Background-corrected and spatial-mean
-measurements remain available as separate columns.
+The sum inside the mask with that local background taken off is
+``total_as_drawn`` in ``measure/signal.py``. The default, ``total``, is the same
+in an outline grown by 3 px and comes from ``expanded_intensity``, which runs
+whenever this module does. Saved here beside it: ``total_size_removed``, ``total_with_background`` and ``per_pixel``.
 
 Ported from Motion's ``analysis/modules/intensity.py`` on 2026-09-21 (stage 04 of the Motion port); the arithmetic is unchanged.
 """
@@ -22,14 +23,13 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from scipy import ndimage as ndi
-from skimage.morphology import disk
 
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
-from pymicroglia.measure.signal import centered_frame_mean
+from pymicroglia.measure.signal import add_light_measures, ring_background
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
-METHOD_VERSION = "2026-09-24-intensity-total-mean3-v2"
+METHOD_VERSION = "2026-12-23-intensity-light-measures-v3"
 
 DEFAULTS = {
     "background_ring_inner_px": 4,
@@ -37,10 +37,6 @@ DEFAULTS = {
     "min_background_px": 25,
     "bright_threshold_multiplier": 2.0,
 }
-
-
-def _ring_footprints(inner: int, outer: int) -> tuple[np.ndarray, np.ndarray]:
-    return disk(inner), disk(outer)
 
 
 #: Everything here is in camera units, not calibrated intensity, and the
@@ -58,7 +54,11 @@ PRODUCES = (
     Column("background_px", "Local background ring", "px", "reporter"),
     Column("background_is_zero", "Background read exactly zero", "0 or 1", "reporter"),
     Column("corrected_mean", "Reporter intensity", "camera units", "reporter"),
-    Column("corrected_integrated_density", "Reporter total, corrected", "camera units", "reporter"),
+    Column("corrected_mean_mean3", "Reporter intensity, 3-frame mean", "camera units", "reporter"),
+    Column("corrected_integrated_density", "Reporter total, background removed", "camera units", "reporter"),
+    Column("corrected_integrated_density_mean3", "Reporter total, background removed, 3-frame mean", "camera units", "reporter"),
+    Column("size_removed_integrated_density", "Reporter total, background and size removed", "camera units", "reporter"),
+    Column("size_removed_integrated_density_mean3", "Reporter total, background and size removed, 3-frame mean", "camera units", "reporter"),
     Column("signal_to_background", "Signal over background", "ratio", "reporter"),
     Column("bright_fraction_over_background", "Bright fraction", "fraction", "reporter"),
     Column("punctate_fraction", "Punctate fraction", "fraction", "reporter"),
@@ -86,7 +86,6 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     params = {**DEFAULTS, **context.module_params("intensity")}
     inner_radius = int(params["background_ring_inner_px"])
     outer_radius = int(params["background_ring_outer_px"])
-    inner_disk, outer_disk = _ring_footprints(inner_radius, outer_radius)
     pad = int(params["background_ring_outer_px"]) + 2
     rows: list[dict] = []
 
@@ -114,25 +113,9 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
             if values.size == 0:
                 continue
 
-            if inner_radius >= 0 and outer_radius >= 0:
-                # A disk dilation selects pixels within its Euclidean radius.
-                # The mask is nonempty here; one exact distance map supplies
-                # both rings while preserving their pixels and gather order.
-                distance = ndi.distance_transform_edt(~mask)
-                near = distance <= inner_radius
-                far = distance <= outer_radius
-            else:
-                # Preserve the original invalid-footprint failure behaviour.
-                near = ndi.binary_dilation(mask, structure=inner_disk)
-                far = ndi.binary_dilation(mask, structure=outer_disk)
-            ring = far & ~near & ~local_occupied
-            ring_values = local_raw[ring]
-            if ring_values.size >= int(params["min_background_px"]):
-                background = float(np.median(ring_values))
-                background_px = int(ring_values.size)
-            else:
-                background = float(np.median(local_raw[~local_occupied])) if (~local_occupied).any() else 0.0
-                background_px = int((~local_occupied).sum())
+            background, background_px = ring_background(
+                mask, local_raw, local_occupied, inner_px=inner_radius,
+                outer_px=outer_radius, min_px=int(params["min_background_px"]))
 
             corrected = values - background
             multiplier = float(params["bright_threshold_multiplier"])
@@ -152,6 +135,7 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
             row = {
                 "identity": identity,
                 "frame_index": frame_index,
+                "outline_px": int(values.size),
                 "signal_mean": float(values.mean()),
                 "signal_median": float(np.median(values)),
                 "signal_std": float(values.std(ddof=0)),
@@ -183,13 +167,7 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
             rows.append(row)
 
     cell_frame = pd.DataFrame(rows).sort_values(["identity", "frame_index"]).reset_index(drop=True)
-    cell_frame["integrated_density_mean3"] = np.nan
-    for _identity, indices in cell_frame.groupby("identity").groups.items():
-        trace = cell_frame.loc[indices].sort_values("frame_index")
-        cell_frame.loc[trace.index, "integrated_density_mean3"] = centered_frame_mean(
-            trace.integrated_density.to_numpy(float),
-            trace.frame_index.to_numpy(int),
-        )
+    cell_frame = add_light_measures(cell_frame, area=cell_frame.pop("outline_px"))
 
     # dF/F against each cell's own median, the standard way to compare cells
     # whose absolute brightness differs for reasons that are not biological.

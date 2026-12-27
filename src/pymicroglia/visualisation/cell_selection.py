@@ -8,6 +8,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from ..eligibility import audit_presence
+from ..measure.signal import DEFAULT_LIGHT_MEASURE
 from .cell_period_recipe import resolve_cell_period_recipe
 
 
@@ -98,6 +99,7 @@ def select_cell_tiles(tiles, *, raw, significant_period_only: bool = False,
 def period_evidence(raw, labels, *, source_frame_offset: int = 0,
                     frame_interval_h: float | None = None,
                     trace_channel: int = 1,
+                    light_measure: str = DEFAULT_LIGHT_MEASURE,
                     period_recipe: Mapping[str, Any] | str | Path | None = None
                     ) -> dict[str, Any]:
     """Test the complete tracked population once for automated grid consumers."""
@@ -107,9 +109,9 @@ def period_evidence(raw, labels, *, source_frame_offset: int = 0,
     tiles = cell_tiles(
         raw, labels, source_frame_offset=source_frame_offset,
         frame_interval_h=frame_interval_h, crop_basis="own_cell",
-        trace_channel=trace_channel)
+        trace_channel=trace_channel, light_measure=light_measure)
     return {
-        "period_recipe": recipe,
+        "period_recipe": recipe, "light_measure": light_measure,
         "source": str(Path(raw)), "labels": str(Path(labels)),
         "raw_fingerprint": tiles[0].provenance["raw"],
         "labels_fingerprint": tiles[0].provenance["labels"],

@@ -11,6 +11,17 @@ from matplotlib.lines import Line2D
 COLORS = (house_colour('blue'), house_colour('circadian_red'), house_colour('circadian_teal'), house_colour('circadian_amber'), house_colour('circadian_purple'), house_colour('dark'))
 PERIOD_TEXT_COLOUR = house_colour('nan_text')
 
+def _keep_period_labels_clear(figure, axes, gap=8):
+    """Shrink every period label together until none reaches its cell's name."""
+    from matplotlib.backends.backend_agg import RendererAgg
+    renderer = RendererAgg(int(figure.bbox.width), int(figure.bbox.height), figure.dpi)
+    fits = [(ax.bbox.width - ax._left_title.get_window_extent(renderer).width - gap)
+            / ax._right_title.get_window_extent(renderer).width for ax in axes if ax._right_title.get_text()]
+    if fits and min(fits) < 1:
+        for ax in axes:
+            ax._right_title.set_fontsize(max(6, ax._right_title.get_fontsize() * min(fits)))
+
+
 def _period_annotation(evidence, identity, metrics, labels, *, period_only=False):
     """Return compact per-metric period-test results for one cell."""
     if evidence is None or evidence.empty or 'identity' not in evidence:
@@ -96,6 +107,7 @@ def draw(points, settings, evidence=None, *, canvas=None):
         axes[0].get_subplotspec().get_gridspec().update(
             top=1-float(layout['top'])/height, bottom=float(layout['bottom'])/height,
             hspace=.22)
+        figure._one_line_title_margins = True
     width, height = figure.get_size_inches()
     metric_names = settings['metrics']
     colors = settings.get('colors', COLORS)
@@ -127,7 +139,7 @@ def draw(points, settings, evidence=None, *, canvas=None):
         elif settings.get('period_testing', True):
             annotation = _period_annotation(evidence, identities[index], metric_names, settings['labels'], period_only=period_style)
             if annotation:
-                if period_style and len(metric_names) == 1:
+                if len(metric_names) == 1:
                     annotation = annotation.removeprefix(settings['labels'][0] + ': ')
                 ax.set_title(annotation, loc='right', fontsize=18, color=PERIOD_TEXT_COLOUR, pad=2)
         ax.set_xlim(*xlim)
@@ -196,6 +208,7 @@ def draw(points, settings, evidence=None, *, canvas=None):
                 top=1-(float(layout['top'])+extra)/height,
                 bottom=float(layout['bottom'])/height)
             legend.set_bbox_to_anchor((.5, 1-.48/height))
+    _keep_period_labels_clear(figure, axes[:len(identities)])
     figure.text(0.02, 1 - 0.14 / height, settings['title'], fontsize=24, fontweight='bold', va='top')
     figure.text(0.012, 0.5, settings['unit'], rotation=90, ha='center', va='center', fontsize=24)
     time_note = settings.get('time_note')

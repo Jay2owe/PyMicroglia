@@ -34,6 +34,8 @@ def estimate_trace(hours: Sequence[float], values: Sequence[float], params: dict
 
 def estimate_one(hours: Sequence[float], values: Sequence[float], params: dict, method: str, *, detrend: str | None=None, detrend_window_hours: float | None=None, capture_details: bool=False) -> dict[str, Any]:
     """One method through the same public workbench estimator used above."""
+    if method == wb.DRIFT_TEST:
+        raise ValueError(wb.DRIFT_TEST_ELSEWHERE)
     trace = wb.cell_trace(hours, values, params)
     config = wb.workbench_config(params, hours, detrend=detrend, detrend_window_hours=detrend_window_hours, methods=[method])
     completed = trace.period(method, settings=config)

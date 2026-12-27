@@ -6,45 +6,19 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 import math
 from pathlib import Path
-from threading import RLock
 from typing import Any, Sequence
 
 import numpy as np
 import tifffile
 from PIL import Image, ImageDraw, ImageFont
 
-from auto_organotypic import series, store
+from auto_organotypic import store
 from auto_organotypic.outline.crop import CROP_SCALES
 from auto_organotypic.render import outlines as _outlines
 from auto_organotypic.render.tile_source import TileSource
+from ..measure.signal import DEFAULT_LIGHT_MEASURE, bigger_outline_light, cell_background, light_measure as named_light, light_values
+from .shared_raw import _SharedRaw
 from .cell_crop_geometry import _resize_photons, _window, _window_origin, _size_for
-
-
-class _SharedRaw:
-    """Keep one TIFF reader while several movie tiles are open together."""
-
-    def __init__(self, path: Path):
-        self.path = path
-        self.lock = RLock()
-        self.users = 0
-        self.context = None
-        self.opened = None
-
-    @contextmanager
-    def acquire(self):
-        with self.lock:
-            if self.users == 0:
-                self.context = series.open_series(self.path)
-                self.opened = self.context.__enter__()
-            self.users += 1
-        try:
-            yield self.opened
-        finally:
-            with self.lock:
-                self.users -= 1
-                if self.users == 0:
-                    self.context.__exit__(None, None, None)
-                    self.context = self.opened = None
 
 
 @dataclass(frozen=True)
@@ -223,6 +197,7 @@ def cell_tiles(raw, labels, *, source_frame_offset: int = 0,
                crop_basis: str = "largest_cell", crop: str = "tight",
                crop_size_px: tuple[int, int] | None = None,
                identity_prefix: str = "Cell", trace_channel: int = 1,
+               light_measure: str = DEFAULT_LIGHT_MEASURE,
                missing_centre: str = "hold", outline: bool = False,
                centre_smoothing_frames: int = 0,
                centre_deadband_fraction: float = 0.0,
@@ -259,6 +234,7 @@ def cell_tiles(raw, labels, *, source_frame_offset: int = 0,
     if label_values.ndim != 3:
         raise ValueError("labels must have (T,Y,X) shape")
     offset = int(source_frame_offset)
+    chosen_light = named_light(light_measure)
     basis = str(crop_basis).strip().lower()
     if basis not in ("largest_cell", "own_cell"):
         raise ValueError("crop_basis must be 'largest_cell' or 'own_cell'")
@@ -340,12 +316,13 @@ def cell_tiles(raw, labels, *, source_frame_offset: int = 0,
         if offset < 0 or offset + len(label_values) > total:
             raise ValueError("source_frame_offset puts labels outside the photon recording")
         channel = int(trace_channel) - 1
+        needs_background = chosen_light.column != "integrated_density"
         if not 0 <= channel < channels:
             raise ValueError(f"trace_channel must be in 1..{channels}")
         centres = {}
         reaches = {}
         bounds = {}
-        traces = {}
+        traces, areas, fields = {}, {}, {}
         observed = {}
         motion_centres = {}
         for label_index in range(len(label_values)):
@@ -362,7 +339,8 @@ def cell_tiles(raw, labels, *, source_frame_offset: int = 0,
                     centres[identity] = np.full((total, 2), np.nan, float)
                     reaches[identity] = [0, 0]
                     bounds[identity] = np.full((total, 4), np.nan, float)
-                    traces[identity] = np.full(total, np.nan, float)
+                    for table in (traces, areas, fields):
+                        table[identity] = np.full(total, np.nan, float)
                     observed[identity] = np.zeros(total, bool)
                     motion_centres[identity] = np.full((total, 2), np.nan, float)
                 yy, xx = np.nonzero(frame == identity)
@@ -377,8 +355,20 @@ def cell_tiles(raw, labels, *, source_frame_offset: int = 0,
                                            int(np.max(np.abs(yy - rounded_y))))
                 reaches[identity][1] = max(reaches[identity][1],
                                            int(np.max(np.abs(xx - rounded_x))))
+                if light_measure == "total":
+                    (traces[identity][raw_index], areas[identity][raw_index],
+                     fields[identity][raw_index]) = bigger_outline_light(
+                        frame, photons, identity,
+                        (slice(yy.min(), yy.max() + 1), slice(xx.min(), xx.max() + 1)))
+                    observed[identity][raw_index] = True
+                    continue
                 traces[identity][raw_index] = float(np.sum(photons[yy, xx], dtype=np.float64))
+                areas[identity][raw_index] = len(yy)
+                if needs_background:
+                    fields[identity][raw_index] = cell_background(frame, photons, identity)
                 observed[identity][raw_index] = True
+        traces = {identity: light_values(light_measure, values, areas[identity], fields[identity])
+                  for identity, values in traces.items()}
 
     display_path = Path(display_raw) if display_raw is not None else raw_path
     display_shared = (_SharedRaw(display_path)
@@ -585,7 +575,8 @@ def cell_tiles(raw, labels, *, source_frame_offset: int = 0,
                       "show_motion_trails": bool(show_motion_trails),
                       "trail_frames": int(trail_frames),
                       "trail_opacity": float(trail_opacity),
-                      "trace": "sum of original photons inside observed tracked mask; display only"}
+                      "light_measure": light_measure,
+                      "trace": chosen_light.label + ", from original photons inside the observed tracked mask; display only"}
         tile_options = ({"frame_overlay": frame_overlay if outline or show_motion_trails or use_pixel_bar else None,
                          "unavailable_label": unavailable_label}
                         if supports_live_overlay else {})

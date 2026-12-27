@@ -47,7 +47,7 @@ only with Run, and cell progress appears in the job tray.
 
 ```python
 from pymicroglia.figure_tables.actions import cell_grid
-cell_grid(run, stem=recording, cells='all', metrics=['integrated_density'],
+cell_grid(run, stem=recording, cells='all', metrics=['total'],
           analysis='wavelet_spectrum/wavelet',
           preprocessing={'mean_frames': 3, 'detrend': 'robust_linear'},
           grid_columns=8)
@@ -56,8 +56,8 @@ cell_grid(run, stem=recording, cells='all', metrics=['integrated_density'],
 The default analysis is `trace`: measured traces with the existing optional
 fitted curves and unadjusted period tests. Trace-specific controls are passed
 as `analysis_parameters`, for example `{'period_testing': False}`.
-The default metric is raw `integrated_density` (uncorrected total light), with
-a strict centered three-frame mean followed by robust linear detrending.
+The default metric is `total` (total light, background removed; see *Light
+measures* in the measure guide), with a strict centered three-frame mean followed by robust linear detrending.
 To plot a previously smoothed column, set `mean_frames=1`; applying another
 mean to a `_mean3` column is refused. Preprocessing never bridges missing frames.
 `detrend_options` accepts the public Workbench trace.detrend keywords.
@@ -97,7 +97,7 @@ cell's grid slot: each strip retains its own vertical axis. Measurements still
 come from `metrics`, and all cells are selected with `cells='all'`.
 
 ```python
-cell_grid(run, stem=recording, metrics=['integrated_density', 'area_px'],
+cell_grid(run, stem=recording, metrics=['total', 'area_px'],
           grid_presentation={'layout': 'stack',
                              'trace_layers': ['raw', 'mean', 'processed']})
 ```
@@ -171,7 +171,7 @@ from pymicroglia.figure_tables.actions import cell_analysis_grid
 
 cell_analysis_grid(run, stem=recording,
                    analysis='wavelet_spectrum/wavelet',
-                   metrics=['integrated_density_mean3'], grid_columns=4)
+                   metrics=['total'], grid_columns=4)
 ```
 
 Use `analysis='autocorrelation/autocorrelation'` for lag correlation with the
@@ -181,7 +181,7 @@ parameters; numeric wavelets use `{'wavelet_options': {...}}`. The interface
 shows the selected action's parameter help. `analysis_display` controls appearance
 without changing analysis values. Defaults come from the Workbench; this grid
 does not inherit the trace grid's fitted-period recipe. The default measurement
-is the existing three-frame mean of total light, with no additional smoothing.
+is the three-frame mean of total light, background removed, with no additional smoothing.
 
 `cells='all'` retains every measured identity. An integer selects that many
 longest-observed cells; a comma-separated string selects exact identities

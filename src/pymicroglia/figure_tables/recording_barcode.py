@@ -1,12 +1,13 @@
 """Arrange saved signal or area into an identity-by-native-frame matrix."""
 import numpy as np
 import pandas as pd
+from ..measure.signal import DEFAULT_REPORTER_METRIC
 from .prepared import PreparedViews
 
 METHOD_VERSION = "2026-09-28-recording-barcode-v1"
 
 
-def matrix(table, *, metric="integrated_density_mean3", scale="cell"):
+def matrix(table, *, metric=DEFAULT_REPORTER_METRIC, scale="cell"):
     if scale not in {"cell", "recording"}:
         raise ValueError("scale must be 'cell' or 'recording'")
     required = {"identity", "source_frame_index", "hours", metric}
@@ -45,7 +46,7 @@ def prepare(source, options):
     from ..measure.cell_signal import analyse
     inputs = load(source)
     values = analyse(inputs["raw"], inputs["labels"], source_frame_offset=inputs["offset"],
-                     frame_interval_h=inputs["cadence"])
+                     frame_interval_h=inputs["cadence"], background=True)
     result = matrix(values, metric=options["reporter_metric"], scale=options["barcode_scale"])
     return PreparedViews({"barcode": result}, auxiliary={"cell_signal.csv": values},
         wording={"subtitle": f"{result['metric']} · {result['scale']} colour scale",

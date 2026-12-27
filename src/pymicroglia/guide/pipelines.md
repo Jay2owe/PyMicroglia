@@ -45,26 +45,25 @@ selection of saved decisions; rendering does not select a method.
 Both grids keep all cells by default. Set `significant_period_only=True` in
 either grid's `*_options` to require a significant test **and** a supported
 estimated period. The default test is shared with `all_cell_trace_grid`:
-uncorrected whole-cell total light, a centered three-frame arithmetic mean
+total light in the outline grown by 3 px with the background removed, a centered three-frame arithmetic mean
 within uninterrupted observed runs, robust-linear detrending, FFT-NLLS estimation,
 and an uncorrected conditional component test. `period_recipe` can replace its
 method, test, detrending, period bounds, minimum observations/cycles, alpha,
 correction and component settings. It accepts a settings mapping, a JSON file
 holding that mapping, or a validated method-audit settings profile exported
-for the `integrated_density_mean3` measurement. The grid report saves the resolved recipe,
+for the default light measurement (`corrected_expanded_integrated_density_mean3`). The grid report saves the resolved recipe,
 per-cell verdicts and reasons for exclusion.
 
-New measurement runs save `integrated_density` (the original within-mask pixel
-sum) and `integrated_density_mean3` (its centered three-frame mean). The latter
-is the default reporter metric for measurements and figures. Earlier saved runs
-retain their recorded columns and can be viewed by choosing an available metric.
+Measurement runs save five light measures; `total`, the background-removed sum
+inside the outline grown by 3 px, is the default for measurements and figures. `light_measure`
+picks another for either grid (see *Light measures* in the measure guide).
 
 In the automated run, `tracked_cell_period_recipe` is the one recipe for both
 grids. When either grid requests significant periods, the chain tests the
 complete tracked population once, saves `tracked_cell_period_selection`, and
 passes those same verdicts to both views. Different image and video eligibility
 views therefore cannot change the statistical test family. If their photon
-`trace_channel` settings differ, the run refuses to call the results shared.
+`trace_channel` or `light_measure` settings differ, the run refuses to call the results shared.
 
 Tracking-quality filters are independent of period selection. Direct grids
 accept `max_gap_frames`, `max_missing_frames` and `max_missing_fraction`;

@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from ..measure.signal import DEFAULT_LIGHT_MEASURE
 from ..review import Review
 
 
@@ -226,7 +227,8 @@ def _numbered_gap_tables(gap_results: Mapping[str, Any],
 
 def _shared_cell_periods(tracking: Mapping[str, Any],
                          handoff: Mapping[str, Any], folder: Path, *,
-                         recipe: Mapping[str, Any], trace_channel: int = 1
+                         recipe: Mapping[str, Any], trace_channel: int = 1,
+                         light_measure: str = DEFAULT_LIGHT_MEASURE
                          ) -> dict[str, Any]:
     """Save one complete-population period test for both grid destinations."""
     import json
@@ -244,7 +246,8 @@ def _shared_cell_periods(tracking: Mapping[str, Any],
                 prepared["measurement_raw"], result["labels"],
                 source_frame_offset=int(result["source_frame_offset"]),
                 frame_interval_h=float(prepared["frame_interval_min"]) / 60.0,
-                trace_channel=trace_channel, period_recipe=recipe)
+                trace_channel=trace_channel, light_measure=light_measure,
+                period_recipe=recipe)
         except ValueError as error:
             if "contains no tracked cells" not in str(error):
                 raise

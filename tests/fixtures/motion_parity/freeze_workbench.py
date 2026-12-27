@@ -28,7 +28,7 @@ BASELINE = HERE / 'workbench'
 RECORD = BASELINE / 'record.json'
 
 #: Motion's settings, pinned so later package defaults (``asls`` detrending,
-#: the ``integrated_density_mean3`` reporter) do not enter a parity check.
+#: the background-removed reporter total) do not enter a parity check.
 MOTION_SETTINGS = {'detrend': 'robust_linear', 'reference_metric': 'corrected_mean',
                    'reporter_metric': 'corrected_mean'}
 
@@ -43,8 +43,14 @@ MOTION_MODULE_SETTINGS = {
                           'turnover_index', 'step_px']},
 }
 
-#: A measurement added after Motion: its columns and rows are left out of the comparison.
-ADDED_METRIC = 'integrated_density_mean3'
+#: Light measurements added after Motion: their columns and rows are left out of
+#: the comparison. Longest first, because one name can end with another.
+ADDED_METRICS = ('corrected_expanded_integrated_density_mean3', 'corrected_expanded_integrated_density',
+                 'size_removed_integrated_density', 'corrected_integrated_density_mean3',
+                 'integrated_density_mean3', 'corrected_mean_mean3')
+
+#: Other columns of the bigger-outline module, which runs with ``intensity`` since 2026-12-23.
+ADDED_COLUMNS = (*ADDED_METRICS, 'original_integrated_density', 'expanded_', 'expansion_clipped_px')
 
 #: Measured-run table -> the columns a Workbench fit or detrend writes there.
 #: These meet the baseline; every other column still equals Motion. Pooled
@@ -96,9 +102,11 @@ TISSUE = ('significant_period_pixels.csv', 'significant_period_cells.csv',
 
 
 def motion_metric(value):
-    """``value`` with the reporter added since Motion replaced by Motion's ``corrected_mean``."""
+    """``value`` with a reporter added since Motion replaced by Motion's ``corrected_mean``."""
     if isinstance(value, str):
-        return value.replace(ADDED_METRIC, 'corrected_mean')
+        for added in ADDED_METRICS:
+            value = value.replace(added, 'corrected_mean')
+        return value
     if isinstance(value, (list, tuple)):
         return type(value)(motion_metric(item) for item in value)
     return value
@@ -176,10 +184,10 @@ def measured_run(folder):
 
 
 def without_additions(table):
-    """``table`` without the measurement added since Motion."""
-    table = table[[c for c in table if not c.startswith(ADDED_METRIC)]]
+    """``table`` without the measurements added since Motion."""
+    table = table[[c for c in table if not c.startswith(ADDED_COLUMNS)]]
     if 'metric' in table:
-        table = table[table['metric'] != ADDED_METRIC]
+        table = table[~table['metric'].astype(str).str.startswith(ADDED_COLUMNS)]
     return table.reset_index(drop=True)
 
 

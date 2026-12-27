@@ -15,7 +15,7 @@ from pymicroglia.visualisation.panels.cell_analysis_grid import analyses
 
 def frame():
     return pd.DataFrame([{'identity': identity, 'frame_index': i, 'hours': float(i),
-                          'integrated_density_mean3': 10 + np.sin(2 * np.pi * i / 24),
+                          'corrected_expanded_integrated_density_mean3': 10 + np.sin(2 * np.pi * i / 24),
                           'area_px': 20 + np.cos(2 * np.pi * i / 24)}
                          for identity in (3, 8) for i in range(96)])
 
@@ -26,12 +26,12 @@ def options(**overrides):
 
 
 def source(table):
-    return SimpleNamespace(table=lambda _: table.copy())
+    return SimpleNamespace(table=lambda _: table.copy(), saved_columns=lambda _: set(table))
 
 
 def test_cell_selection_and_exact_inputs_are_retained():
     table = frame()
-    table.loc[(table.identity == 3) & (table.frame_index == 20), 'integrated_density_mean3'] = np.nan
+    table.loc[(table.identity == 3) & (table.frame_index == 20), 'corrected_expanded_integrated_density_mean3'] = np.nan
     prepared, evidence = prepare(source(table), options(cells='3,', analysis='autocorrelation/autocorrelation'))
     assert evidence.identity.tolist() == [3]
     assert evidence.status.tolist() == ['ok']
@@ -60,10 +60,10 @@ def test_invalid_cell_stays_visible_and_other_cells_complete(monkeypatch):
 
 def test_multiple_metrics_are_separate_panels():
     prepared, evidence = prepare(source(frame()), options(analysis='autocorrelation/autocorrelation',
-                                                         metrics=['integrated_density_mean3', 'area_px']))
+                                                         metrics=['corrected_expanded_integrated_density_mean3', 'area_px']))
     assert len(evidence) == 4
     assert {(x.identity, x.metric) for x in evidence.itertuples()} == {
-        (identity, metric) for identity in (3, 8) for metric in ('integrated_density_mean3', 'area_px')}
+        (identity, metric) for identity in (3, 8) for metric in ('corrected_expanded_integrated_density_mean3', 'area_px')}
     with pytest.raises(ValueError, match='hold all'):
         prepare(source(frame()), options(grid_rows=1, grid_columns=1))
 

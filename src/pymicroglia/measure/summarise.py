@@ -18,6 +18,7 @@ import pandas as pd
 
 from .context import MeasurementContext
 from .declare import Output, declared_tables
+from .signal import DEFAULT_REPORTER_METRIC
 
 __all__ = ["ROLLUPS", "SUMMARY_METRICS", "side_column_names", "join_side",
            "build_cell_summary", "build_frame_summary", "build_movie_summary"]
@@ -47,6 +48,10 @@ SUMMARY_METRICS = [
     "corrected_mean",
     "integrated_density",
     "integrated_density_mean3",
+    DEFAULT_REPORTER_METRIC,
+    "corrected_integrated_density_mean3",
+    "size_removed_integrated_density_mean3",
+    "corrected_mean_mean3",
     "corrected_integrated_density",
     "signal_to_background",
     "punctate_fraction",
@@ -268,6 +273,10 @@ def build_movie_summary(
             "median_total_light_mean3": (
                 float(cell_summary["integrated_density_mean3_median"].median())
                 if "integrated_density_mean3_median" in cell_summary else None
+            ),
+            "median_total_light_background_removed_mean3": (
+                float(cell_summary[DEFAULT_REPORTER_METRIC + "_median"].median())
+                if DEFAULT_REPORTER_METRIC + "_median" in cell_summary else None
             ),
             "median_corrected_mean": float(cell_summary["corrected_mean_median"].median()),
             "input_already_background_subtracted": background_is_zero,

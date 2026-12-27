@@ -83,7 +83,7 @@ def test_grid_uses_twelve_hour_ticks_and_draws_period_results_on_the_right():
     try:
         assert list(axes[0].get_xticks()) == [0.0, 12.0, 24.0, 36.0]
         assert axes[0].get_title(loc='left') == 'Cell 2'
-        assert axes[0].get_title(loc='right') == 'Intensity: 4 h, q=0.01'
+        assert axes[0].get_title(loc='right') == '4 h, q=0.01'
         right_title = axes[0]._right_title.get_fontsize()
         assert right_title < axes[0]._left_title.get_fontsize()
         assert axes[0]._right_title.get_color() == colour('nan_text')
@@ -130,7 +130,7 @@ def test_grid_exposes_shared_science_options_without_changing_saved_selected_gri
     names = {option.name for option in grid.options}
     assert set(circadian.CIRCADIAN_ANALYSIS_OPTIONS) <= names
     assert {'metrics', 'cells', 'grid_rows', 'grid_columns', 'trace_view', 'trace_normalization', 'trace_normalization_config', 'hour_ticks', 'period_testing'} <= names
-    assert next((o.default for o in grid.options if o.name == 'metrics')) == ['integrated_density_mean3']
+    assert next((o.default for o in grid.options if o.name == 'metrics')) == ['corrected_expanded_integrated_density_mean3']
     assert next((o.default for o in grid.options if o.name == 'multiple_testing')) == circadian.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS['multiple_testing']
     assert next((o.default for o in grid.options if o.name == 'hour_ticks')) == 12.0
     assert next((o.default for o in grid.options if o.name == 'period_testing')) is True

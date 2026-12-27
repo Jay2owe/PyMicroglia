@@ -9,6 +9,7 @@ continuity, not membrane-point motion.
 """
 from __future__ import annotations
 
+from ..measure.signal import DEFAULT_REPORTER_METRIC
 from colorsys import hsv_to_rgb
 from dataclasses import asdict, dataclass, fields, replace
 
@@ -35,7 +36,7 @@ class TowerSettings:
     outer_boundaries_only: bool = True
     track_width_pt: tuple = (1., 7.2)      # line style: width scales with saved mask area
     track_brightness: tuple = (.25, 1.)    # within-cell min-max of the light metric
-    light_metric: str = "integrated_density_mean3"
+    light_metric: str = DEFAULT_REPORTER_METRIC
     perimeter_samples: int = 48
     surface_opacity: float = .65
     surface_smoothing: float = 2.          # display units of colour shading; masks untouched
@@ -378,7 +379,8 @@ def prepare(source, options):
     shown, limits, recipe = display_stack(inputs["raw"], options.get("display_preset") or "cd68")
     offset, cadence = inputs["offset"], inputs["cadence"]
     hours = np.arange(len(inputs["raw"])) * cadence
-    table = signal(inputs["raw"], inputs["labels"], source_frame_offset=offset, frame_interval_h=cadence)
+    table = signal(inputs["raw"], inputs["labels"], source_frame_offset=offset, frame_interval_h=cadence,
+                   background=True)
     views = {style: analyse(inputs["labels"], shown, display_range=limits, frame_hours=hours, measurements=table,
                             style=style, source_frame_offset=offset, tower=tower, lut=recipe["lut"],
                             display_gamma=recipe["gamma"])

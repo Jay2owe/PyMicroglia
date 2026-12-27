@@ -81,6 +81,13 @@ def prepare_plot(name, directory="practice"):
             cell.assign(identity=j, soma_x=15+10*(j%4), soma_y=20+12*(j//4),
                         corrected_mean=np.sin(cell.hours/3+j//2)+rng.normal(0, .05, len(cell)))
             for j in range(1, 9)])
+    elif key == "whole_slice_trace":
+        rng, hours = np.random.default_rng(7), np.arange(240) * 0.5
+        light = "corrected_expanded_integrated_density"
+        tables["cell_frame"] = pd.concat([pd.DataFrame({
+            "identity": j, "frame_index": np.arange(240), "hours": hours,
+            light: 2000 * j + 250 * j * np.cos(2 * np.pi * (hours - j) / 24) + rng.normal(0, 60 * j, 240),
+            "centroid_x": 12.0 * j, "centroid_y": 30.0}) for j in range(1, 9)])
     if not tables:
         return FROZEN_RUN
     run = base / key

@@ -124,6 +124,37 @@ Windows summarize declared observations. Contrasts aggregate to the declared
 replication unit before calling Circadian Workbench. Input hashes and applied
 module settings travel with the run.
 
+## Light measures
+
+Choose how a cell's light is measured by name wherever a measurement is asked
+for (`metrics`, `reporter_metric`, a module's `metrics`), and with
+`light_measure` in the image and video cell grids:
+
+| Name | What it is | Saved column |
+|---|---|---|
+| `total` (default) | All light inside the outline grown by 3 px, field glow beside the cell taken off | `corrected_expanded_integrated_density_mean3` |
+| `total_as_drawn` | The same, inside the outline exactly as drawn | `corrected_integrated_density_mean3` |
+| `total_size_removed` | `total_as_drawn`, then the part that follows outline size taken off | `size_removed_integrated_density_mean3` |
+| `total_with_background` | All light inside the outline as drawn, field glow left in | `integrated_density_mean3` |
+| `per_pixel` | `total_as_drawn` divided by outline size | `corrected_mean_mean3` |
+
+Each is a centred three-frame mean; the same column without `_mean3` holds
+single frames. Two of them mix size with light. When outline size changes over
+the day, `total_with_background` gains a daily change of glow and `per_pixel` a
+daily change from the division, even if the cell's light is steady. That change
+is a real rhythm in the cell's shape, not in its light. `total_size_removed`
+does the opposite: a light rhythm that travels with a size rhythm is taken off
+too. To see both, ask for `metrics=['total', 'area_px']`.
+
+The grown outline never takes a pixel that is nearer another cell. Change the
+3 px, or the background ring, with
+`module_options={'expanded_intensity': {'margin_px': 2.0}}`.
+
+`total_with_background` was the default until 0.7.0. Runs measured before this
+change hold no grown outline, so their figures use `total_as_drawn` instead and
+are labelled that way. Measure again to get `total`. A comparison of old and new
+recordings uses `total_as_drawn` for all of them.
+
 # Unknown microglial rhythms
 
 ## Optional simulation-based rhythm test
@@ -175,6 +206,121 @@ result = pm.test_simulation_rhythm(
     output_dir="simulation_rhythm",
 )
 ```
+
+## Rhythm against slow drift
+
+Light from a long-lived reporter wanders over a day or so even in a cell with no
+clock, and tests that expect independent noise can read the wandering as a
+rhythm. `significance_method='drift'` in a cell grid or period recipe, or
+`primary_rhythm_test='drift'` in the `rhythms` module, runs Circadian
+Workbench's test for a wave beyond that wandering. It is an option; the default
+test is unchanged.
+
+```python
+all_cell_trace_grid(run, stem=recording, metrics=['total'],
+                    fit_method='fft_nlls', significance_method='drift',
+                    multiple_testing='none', rhythmic_alpha=0.05)
+```
+
+It learns the wandering from every cell of the recording, also when the figure
+draws a few, so a cell's p-value depends on the recording's other cells. It
+averages single frames into two-hour blocks and does not use the three-frame
+mean or the detrending. The period still comes from `fit_method`. Any `drift_...`
+Workbench setting goes in `period_config`. Figures that test one trace at a time
+say so and ask for another test. It needs a Circadian Workbench with
+`rhythmicity(method='drift')`.
+
+On simulated cells with no rhythm it called 4% rhythmic at p < 0.05, where
+Lomb-Scargle called 96 to 100%, and it found 84 to 85% of rhythmic cells. Weak
+rhythms are missed.
+
+## The most rhythmic days of each cell
+
+`best_stretch` analyses and draws only the stretch of each cell that looks most
+rhythmic. Any length works: `'5 days'`, `'36 h'`, or a mapping. It is off unless
+you ask for it.
+
+```python
+all_cell_trace_grid(run, stem=recording, best_stretch='5 days')
+```
+
+Every start frame is tried, and the stretch a 20-30 h cosine fits best is kept.
+A stretch needs 80% of its frames, so a cell tracked for only part of the
+recording can still be used. The baseline is removed over the whole recording
+first. Each panel says where its stretch starts, and `statistics.csv` holds the
+start, end and fit.
+
+The stretch is picked for looking rhythmic, and the usual test does not know
+that, so it calls more cells rhythmic than a test of whole recordings. For a
+p-value that allows for the picking, repeat the search on noise:
+
+```python
+all_cell_trace_grid(run, stem=recording, best_stretch={'days': 5, 'test': 'red_noise'})
+```
+
+Other settings of the mapping are `period_min_hours`, `period_max_hours`,
+`min_present` and `surrogates`. Peak times cannot be compared between cells,
+because each cell's hours start at its own stretch.
+
+## Readings every few hours
+
+`timepoints` reads each trace every few hours, the way tissue is collected for
+RNA. It is off in the trace grid unless you ask for it.
+
+```python
+all_cell_trace_grid(run, stem=recording, timepoints='2 h')
+all_cell_trace_grid(run, stem=recording, timepoints={'every_hours': 4, 'method': 'nearest'})
+```
+
+A length alone averages all the frames of each window, and needs half of them
+(`min_present`). `method: 'nearest'` takes one reading instead. The mapping also
+takes `first`, `window_minutes` and `tolerance_minutes`. Averages are made from
+single frames, not from the three-frame mean, and are timed at the middle of the
+frames they use.
+
+The baseline is removed after sampling and stays as stiff per hour as it is on
+every frame. Gaps are bridged only to fit it, and stay blank. Readings every 4 h
+cannot show periods under 8 h, so a shorter `period_min_hours` is refused. The
+slow-drift test reads every frame, so it cannot be combined with `timepoints`.
+
+## Cells inside or outside an ROI
+
+`cell_roi` keeps the cells inside or outside any region you draw, in the trace
+grid and in the whole-slice trace.
+
+```python
+all_cell_trace_grid(run, stem=recording, cell_roi='My region.roi')
+all_cell_trace_grid(run, stem=recording,
+                    cell_roi={'file': 'My region.roi', 'keep': 'outside', 'name': 'SCN'})
+```
+
+The ROI is an ImageJ `.roi`, a `RoiSet.zip` (every shape in it counts) or a
+mask TIFF, drawn in the measured recording's pixels. A cell is inside when its
+centre is inside for at least `min_share` of the frames it is tracked, half
+unless set. `name` is what the figure calls the region, "ROI" unless set.
+`statistics.csv` gives each cell's share inside.
+
+## One trace for the whole slice
+
+`whole_slice_trace` adds the tracked cells of one recording together, as a bulk
+sample would.
+
+```python
+whole_slice_trace(run, stem=recording, cell_roi='My region.roi')
+```
+
+- **Scaled:** each cell loses its own baseline, is scaled to mean 0 and standard
+  deviation 1, and is then added. Every cell counts equally. Cells tracked for
+  under 72 h (`min_tracked_hours`) are left out.
+- **Total:** the light of every cell is added, then one baseline is removed.
+  Bright cells count more.
+
+Neither is divided by the number of cells. A cell adds nothing while it is not
+tracked, so losing or gaining cells also moves the total. It uses 2 h averages of
+the whole recording; `timepoints=None` keeps every frame. `cells.csv` lists each
+cell and why any was left out, and `cell_parts.csv` holds each cell's part.
+
+## Period search
 
 Different cells and measurements can have short, approximately daily, long,
 multiple or undetectable rhythms. A period search range is an analysis setting,
@@ -417,7 +563,7 @@ only with Run, and cell progress appears in the job tray.
 
 ```python
 from pymicroglia.figure_tables.actions import cell_grid
-cell_grid(run, stem=recording, cells='all', metrics=['integrated_density'],
+cell_grid(run, stem=recording, cells='all', metrics=['total'],
           analysis='wavelet_spectrum/wavelet',
           preprocessing={'mean_frames': 3, 'detrend': 'robust_linear'},
           grid_columns=8)
@@ -426,8 +572,8 @@ cell_grid(run, stem=recording, cells='all', metrics=['integrated_density'],
 The default analysis is `trace`: measured traces with the existing optional
 fitted curves and unadjusted period tests. Trace-specific controls are passed
 as `analysis_parameters`, for example `{'period_testing': False}`.
-The default metric is raw `integrated_density` (uncorrected total light), with
-a strict centered three-frame mean followed by robust linear detrending.
+The default metric is `total` (total light, background removed; see *Light
+measures* in the measure guide), with a strict centered three-frame mean followed by robust linear detrending.
 To plot a previously smoothed column, set `mean_frames=1`; applying another
 mean to a `_mean3` column is refused. Preprocessing never bridges missing frames.
 `detrend_options` accepts the public Workbench trace.detrend keywords.
@@ -467,7 +613,7 @@ cell's grid slot: each strip retains its own vertical axis. Measurements still
 come from `metrics`, and all cells are selected with `cells='all'`.
 
 ```python
-cell_grid(run, stem=recording, metrics=['integrated_density', 'area_px'],
+cell_grid(run, stem=recording, metrics=['total', 'area_px'],
           grid_presentation={'layout': 'stack',
                              'trace_layers': ['raw', 'mean', 'processed']})
 ```
@@ -541,7 +687,7 @@ from pymicroglia.figure_tables.actions import cell_analysis_grid
 
 cell_analysis_grid(run, stem=recording,
                    analysis='wavelet_spectrum/wavelet',
-                   metrics=['integrated_density_mean3'], grid_columns=4)
+                   metrics=['total'], grid_columns=4)
 ```
 
 Use `analysis='autocorrelation/autocorrelation'` for lag correlation with the
@@ -551,7 +697,7 @@ parameters; numeric wavelets use `{'wavelet_options': {...}}`. The interface
 shows the selected action's parameter help. `analysis_display` controls appearance
 without changing analysis values. Defaults come from the Workbench; this grid
 does not inherit the trace grid's fitted-period recipe. The default measurement
-is the existing three-frame mean of total light, with no additional smoothing.
+is the three-frame mean of total light, background removed, with no additional smoothing.
 
 `cells='all'` retains every measured identity. An integer selects that many
 longest-observed cells; a comma-separated string selects exact identities
@@ -616,26 +762,25 @@ selection of saved decisions; rendering does not select a method.
 Both grids keep all cells by default. Set `significant_period_only=True` in
 either grid's `*_options` to require a significant test **and** a supported
 estimated period. The default test is shared with `all_cell_trace_grid`:
-uncorrected whole-cell total light, a centered three-frame arithmetic mean
+total light in the outline grown by 3 px with the background removed, a centered three-frame arithmetic mean
 within uninterrupted observed runs, robust-linear detrending, FFT-NLLS estimation,
 and an uncorrected conditional component test. `period_recipe` can replace its
 method, test, detrending, period bounds, minimum observations/cycles, alpha,
 correction and component settings. It accepts a settings mapping, a JSON file
 holding that mapping, or a validated method-audit settings profile exported
-for the `integrated_density_mean3` measurement. The grid report saves the resolved recipe,
+for the default light measurement (`corrected_expanded_integrated_density_mean3`). The grid report saves the resolved recipe,
 per-cell verdicts and reasons for exclusion.
 
-New measurement runs save `integrated_density` (the original within-mask pixel
-sum) and `integrated_density_mean3` (its centered three-frame mean). The latter
-is the default reporter metric for measurements and figures. Earlier saved runs
-retain their recorded columns and can be viewed by choosing an available metric.
+Measurement runs save five light measures; `total`, the background-removed sum
+inside the outline grown by 3 px, is the default for measurements and figures. `light_measure`
+picks another for either grid (see *Light measures* in the measure guide).
 
 In the automated run, `tracked_cell_period_recipe` is the one recipe for both
 grids. When either grid requests significant periods, the chain tests the
 complete tracked population once, saves `tracked_cell_period_selection`, and
 passes those same verdicts to both views. Different image and video eligibility
 views therefore cannot change the statistical test family. If their photon
-`trace_channel` settings differ, the run refuses to call the results shared.
+`trace_channel` or `light_measure` settings differ, the run refuses to call the results shared.
 
 Tracking-quality filters are independent of period selection. Direct grids
 accept `max_gap_frames`, `max_missing_frames` and `max_missing_fraction`;

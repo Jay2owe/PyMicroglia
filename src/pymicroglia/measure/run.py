@@ -390,7 +390,10 @@ def analyse_movie(config: MeasureConfig, movie: MovieSpec, run: Path, *,
     key_params = {"run": run_label, "stem": movie.stem}
 
     requested = list(modules or config.enabled_modules or
-                     [m.name for m in list_modules() if m.name != 'expanded_intensity'])
+                     [m.name for m in list_modules()])
+    if 'intensity' in requested and 'expanded_intensity' not in requested:
+        # The default light measure is read in the bigger outline.
+        requested.insert(requested.index('intensity') + 1, 'expanded_intensity')
     measurement_names = [m.name for m in list_modules()]
     derived_names = [m.name for m in list_derived()]
     unregistered = [name for name in requested

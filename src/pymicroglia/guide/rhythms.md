@@ -50,6 +50,121 @@ result = pm.test_simulation_rhythm(
 )
 ```
 
+## Rhythm against slow drift
+
+Light from a long-lived reporter wanders over a day or so even in a cell with no
+clock, and tests that expect independent noise can read the wandering as a
+rhythm. `significance_method='drift'` in a cell grid or period recipe, or
+`primary_rhythm_test='drift'` in the `rhythms` module, runs Circadian
+Workbench's test for a wave beyond that wandering. It is an option; the default
+test is unchanged.
+
+```python
+all_cell_trace_grid(run, stem=recording, metrics=['total'],
+                    fit_method='fft_nlls', significance_method='drift',
+                    multiple_testing='none', rhythmic_alpha=0.05)
+```
+
+It learns the wandering from every cell of the recording, also when the figure
+draws a few, so a cell's p-value depends on the recording's other cells. It
+averages single frames into two-hour blocks and does not use the three-frame
+mean or the detrending. The period still comes from `fit_method`. Any `drift_...`
+Workbench setting goes in `period_config`. Figures that test one trace at a time
+say so and ask for another test. It needs a Circadian Workbench with
+`rhythmicity(method='drift')`.
+
+On simulated cells with no rhythm it called 4% rhythmic at p < 0.05, where
+Lomb-Scargle called 96 to 100%, and it found 84 to 85% of rhythmic cells. Weak
+rhythms are missed.
+
+## The most rhythmic days of each cell
+
+`best_stretch` analyses and draws only the stretch of each cell that looks most
+rhythmic. Any length works: `'5 days'`, `'36 h'`, or a mapping. It is off unless
+you ask for it.
+
+```python
+all_cell_trace_grid(run, stem=recording, best_stretch='5 days')
+```
+
+Every start frame is tried, and the stretch a 20-30 h cosine fits best is kept.
+A stretch needs 80% of its frames, so a cell tracked for only part of the
+recording can still be used. The baseline is removed over the whole recording
+first. Each panel says where its stretch starts, and `statistics.csv` holds the
+start, end and fit.
+
+The stretch is picked for looking rhythmic, and the usual test does not know
+that, so it calls more cells rhythmic than a test of whole recordings. For a
+p-value that allows for the picking, repeat the search on noise:
+
+```python
+all_cell_trace_grid(run, stem=recording, best_stretch={'days': 5, 'test': 'red_noise'})
+```
+
+Other settings of the mapping are `period_min_hours`, `period_max_hours`,
+`min_present` and `surrogates`. Peak times cannot be compared between cells,
+because each cell's hours start at its own stretch.
+
+## Readings every few hours
+
+`timepoints` reads each trace every few hours, the way tissue is collected for
+RNA. It is off in the trace grid unless you ask for it.
+
+```python
+all_cell_trace_grid(run, stem=recording, timepoints='2 h')
+all_cell_trace_grid(run, stem=recording, timepoints={'every_hours': 4, 'method': 'nearest'})
+```
+
+A length alone averages all the frames of each window, and needs half of them
+(`min_present`). `method: 'nearest'` takes one reading instead. The mapping also
+takes `first`, `window_minutes` and `tolerance_minutes`. Averages are made from
+single frames, not from the three-frame mean, and are timed at the middle of the
+frames they use.
+
+The baseline is removed after sampling and stays as stiff per hour as it is on
+every frame. Gaps are bridged only to fit it, and stay blank. Readings every 4 h
+cannot show periods under 8 h, so a shorter `period_min_hours` is refused. The
+slow-drift test reads every frame, so it cannot be combined with `timepoints`.
+
+## Cells inside or outside an ROI
+
+`cell_roi` keeps the cells inside or outside any region you draw, in the trace
+grid and in the whole-slice trace.
+
+```python
+all_cell_trace_grid(run, stem=recording, cell_roi='My region.roi')
+all_cell_trace_grid(run, stem=recording,
+                    cell_roi={'file': 'My region.roi', 'keep': 'outside', 'name': 'SCN'})
+```
+
+The ROI is an ImageJ `.roi`, a `RoiSet.zip` (every shape in it counts) or a
+mask TIFF, drawn in the measured recording's pixels. A cell is inside when its
+centre is inside for at least `min_share` of the frames it is tracked, half
+unless set. `name` is what the figure calls the region, "ROI" unless set.
+`statistics.csv` gives each cell's share inside.
+
+## One trace for the whole slice
+
+`whole_slice_trace` adds the tracked cells of one recording together, as a bulk
+sample would.
+
+```python
+whole_slice_trace(run, stem=recording, cell_roi='My region.roi')
+```
+
+- **Scaled:** each cell loses its own baseline, is scaled to mean 0 and standard
+  deviation 1, and is then added. Every cell counts equally. Cells tracked for
+  under 72 h (`min_tracked_hours`) are left out.
+- **Total:** the light of every cell is added, then one baseline is removed.
+  Bright cells count more.
+
+Neither is divided by the number of cells. A cell adds nothing while it is not
+tracked, so losing or gaining cells also moves the total. It uses 2 h averages of
+the whole recording; `timepoints=None` keeps every frame. `cells.csv` lists each
+cell and why any was left out, and `cell_parts.csv` holds each cell's part.
+
+## Period search
+
 Different cells and measurements can have short, approximately daily, long,
 multiple or undetectable rhythms. A period search range is an analysis setting,
 not evidence of one shared tissue clock.

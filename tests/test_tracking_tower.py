@@ -14,7 +14,7 @@ from pymicroglia.measure.cell_signal import analyse as signal
 def tower_inputs(recording):
     _, _, raw, labels = recording
     hours = np.arange(len(raw)) * .25
-    table = signal(raw, labels, source_frame_offset=1, frame_interval_h=.25)
+    table = signal(raw, labels, source_frame_offset=1, frame_interval_h=.25, background=True)
     return raw, labels, hours, table
 
 

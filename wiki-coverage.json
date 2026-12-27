@@ -359,6 +359,9 @@
   "plots/upheaval-events.md": [
     "image"
   ],
+  "plots/whole-slice-trace.md": [
+    "image"
+  ],
   "practice.md": [
     "function",
     "image"

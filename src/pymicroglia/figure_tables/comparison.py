@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..measure.signal import DEFAULT_LIGHT_MEASURE, LIGHT_MEASURES, available_light
 from .group_display import points
 from ..measure.summarise import _STATISTICS
 
@@ -16,7 +17,8 @@ VIEWS = {
     'histogram': 'Histogram', 'time_course': 'Condition time course',
     'effects': 'Effect sizes with intervals',
 }
-DEFAULTS = dict(view='samples', metric='integrated_density', group_by='condition',
+
+DEFAULTS = dict(view='samples', metric=LIGHT_MEASURES[DEFAULT_LIGHT_MEASURE].column, group_by='condition',
                 unit='movie', summary='mean', aggregate='mean', normalization='none',
                 detrend='none', trace_filter={'method': 'none'}, start=None, end=None,
                 frame=None, groups=[], band='iqr', bins=20, bandwidth=None,
@@ -87,8 +89,21 @@ def _process(frame, config):
     return frame
 
 
+def _shared_default_light(frame):
+    """The default light, or the outline as drawn when any recording lacks the default.
+
+    One measure for every recording: a recording measured before the bigger
+    outline existed would otherwise drop out of the comparison.
+    """
+    held = [set(block.columns[block.notna().any()]) for _, block in frame.groupby('recording_id', sort=False)]
+    return available_light(DEFAULTS['metric'], set.intersection(*held) if held else ())
+
+
 def prepare_frames(frame, config, *, conditions=(), metric_label=None):
+    chosen = 'metric' in config
     config = settings(config)
+    if not chosen:
+        config['metric'] = _shared_default_light(frame)
     clocks=[]
     for _, block in frame.groupby('recording_id', sort=False):
         clock=block[['frame_index','hours']].drop_duplicates().sort_values('frame_index').to_numpy(float)

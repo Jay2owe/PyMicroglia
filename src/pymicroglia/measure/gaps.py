@@ -19,7 +19,10 @@ import numpy as np
 import tifffile
 from scipy import ndimage as ndi
 from scipy.optimize import linear_sum_assignment
-from .signal import centered_frame_mean
+from .signal import LIGHT_MEASURES, centered_frame_mean
+
+#: Background-removed total light; its three-frame mean is the default reporter measure.
+TOTAL = LIGHT_MEASURES["total"].column
 
 METHOD_VERSION = "2026-09-24-nearest-outline-gap-measurement-v2"
 MAX_TESTED_GAP_FRAMES = 15
@@ -425,7 +428,7 @@ def accepted_signal_trace(observed_cell_frame, measurement_additions, *,
               "signal_mean", "background_median", "corrected_mean",
               "area_px", "measurement_kind", "method", "gap_id",
               "left_frame", "right_frame", "integrated_density",
-              "integrated_density_mean3")
+              "integrated_density_mean3", TOTAL, TOTAL + "_mean3")
     rows: list[dict] = []
     for row in observed:
         rows.append({**{key: row[key] for key in fields[:2]},
@@ -462,17 +465,21 @@ def accepted_signal_trace(observed_cell_frame, measurement_additions, *,
         except (ValueError, KeyError, TypeError):
             total = np.nan
         row["integrated_density"] = total if np.isfinite(total) else ""
+        try:
+            corrected = float(row["corrected_mean"]) * float(row["area_px"])
+        except (ValueError, KeyError, TypeError):
+            corrected = np.nan
+        row[TOTAL] = corrected if np.isfinite(corrected) else ""
     by_identity = defaultdict(list)
     for row in rows:
         by_identity[int(row["identity"])].append(row)
     for trace in by_identity.values():
-        totals = np.array([float(row["integrated_density"])
-                           if row["integrated_density"] != "" else np.nan
-                           for row in trace])
         frames = np.array([int(row["source_frame_index"]) for row in trace])
-        averaged = centered_frame_mean(totals, frames)
-        for row, value in zip(trace, averaged):
-            row["integrated_density_mean3"] = value if np.isfinite(value) else ""
+        for column in ("integrated_density", TOTAL):
+            totals = np.array([float(row[column]) if row[column] != "" else np.nan
+                               for row in trace])
+            for row, value in zip(trace, centered_frame_mean(totals, frames)):
+                row[column + "_mean3"] = value if np.isfinite(value) else ""
     out = Path(output_dir) / "accepted_signal_trace.csv"
     if out.exists():
         raise FileExistsError(out)

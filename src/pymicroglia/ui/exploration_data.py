@@ -77,7 +77,32 @@ def _read_csv(path, size, modified):
             if len(rows) == MAX_ROWS:
                 raise ValueError("This table exceeds the interactive row budget; use a smaller saved run for exploration.")
             rows.append(row)
+    return _with_light_measures(rows) if Path(path).stem == "cell_frame" else rows
+
+
+def _with_light_measures(rows):
+    """Rows of a run saved before the named light measures, with those they allow filled in.
+
+    The saved file is not touched. Rows with an unusable identity or frame are
+    returned as they are, for the reader to report.
+    """
+    from pymicroglia.measure.signal import LIGHT_MEASURES, add_light_measures
+    known = [column for measure in LIGHT_MEASURES.values() for column in (measure.column, measure.mean3)]
+    if not rows or not {"identity", "frame_index"} <= set(rows[0]) or set(known) <= set(rows[0]):
         return rows
+    import pandas as pd
+    keys = ["stem", "identity"] if "stem" in rows[0] else ["identity"]
+    wanted = [*keys, "frame_index", *(c for c in ("area_px", *known) if c in rows[0])]
+    table = pd.DataFrame({column: [row[column] if column == "stem" else number(row[column]) for row in rows]
+                          for column in wanted})
+    if table[keys + ["frame_index"]].isna().any(axis=None) or table.duplicated(keys + ["frame_index"]).any():
+        return rows
+    table = table.astype({column: float for column in wanted if column != "stem"})
+    full = add_light_measures(table, identity=keys)
+    for column in (c for c in full if c not in table):
+        for row, value in zip(rows, full[column].tolist()):
+            row[column] = repr(value) if math.isfinite(value) else ""
+    return rows
 
 
 def read_rows(path):

@@ -190,7 +190,7 @@ def _rhythm_option_contract():
         row.setdefault("description", name.replace("_", " ").capitalize())
         result[name] = row
     result["period_estimation_method"]["choices"] = [m["key"] for m in methods]
-    result["primary_rhythm_test"]["choices"] = [m["key"] for m in methods if m["gives_significance"]]
+    result["primary_rhythm_test"]["choices"] = list(workbench.RHYTHM_TESTS)
     result["period_search_hours"]["units"] = "hours"
     result["period_search_hours"]["description"] = "Lower and upper period search bounds; a search setting, not an assumed biological period."
     return result

@@ -268,9 +268,9 @@
       this.syncRecordingPicker();
       this.setOptions("cell-select",data.identities.map(i=>[String(i),`Cell ${i}`]),String(this.state.identity));
       for(const slot of ["peer-one","peer-two"])this.setOptions(slot,data.identities.map(i=>[String(i),`Cell ${i}`]));
-      const hasLight=data.metrics.some(m=>m.key==="integrated_density"||m.key==="signal_mean");
-      const options=[...(hasLight?[["light","Reporter light"]]:[]),...data.metrics.filter(m=>!hasLight||!["integrated_density","signal_mean","integrated_density_mean3"].includes(m.key)).map(m=>[m.key,m.label])];
-      for(const prefix of ["trace","trace-grid","barcode","distribution"]){this.setOptions(prefix+"-metric",options);const agg=this.$(prefix+"-aggregation");for(const o of agg.options)o.disabled=!data.metrics.some(m=>m.key===(o.value==="total"?"integrated_density":"signal_mean"));if(agg.selectedOptions[0].disabled)agg.value=Array.from(agg.options).find(o=>!o.disabled)?.value||"total";}
+      const light=C.lightKeys(data),hasLight=!!(light.total||light.mean),lightShown=[light.total,light.mean,light.total+"_mean3",light.mean+"_mean3"];
+      const options=[...(hasLight?[["light","Reporter light"]]:[]),...data.metrics.filter(m=>!hasLight||!lightShown.includes(m.key)).map(m=>[m.key,m.label])];
+      for(const prefix of ["trace","trace-grid","barcode","distribution"]){this.setOptions(prefix+"-metric",options);const agg=this.$(prefix+"-aggregation");for(const o of agg.options)o.disabled=!(o.value==="total"?light.total:light.mean);if(agg.selectedOptions[0].disabled)agg.value=Array.from(agg.options).find(o=>!o.disabled)?.value||"total";}
       const measuredDisplay=data.measurement_display;
       if(!saved&&measuredDisplay?.comparison_metrics){
         for(const prefix of ["trace","trace-grid","barcode","distribution"]){const select=this.$(prefix+"-metric");if([...select.options].some(o=>o.value===measuredDisplay.preferred_metric))select.value=measuredDisplay.preferred_metric;}
@@ -296,7 +296,7 @@
       this.barcodeOrderCache=new Map();this.barcodeOrderStatus="";
       this.setOptions("barcode-order",[...(data.barcode_ordering?.engines||[]).map(e=>[e.key,e.label]),["identity","Off — cell identity"],...phaseOptions,["group","Condition"]],data.barcode_ordering?.default||"identity");
       const savedMetrics=data.results?.rhythms?.metrics||[],phaseMetrics=savedMetrics.length?savedMetrics:data.metrics.map(m=>m.key);
-      this.setOptions("clock-metric",phaseMetrics.map(k=>[k,data.metrics.find(m=>m.key===k)?.label||k]),savedMetrics[0]||["integrated_density_mean3","integrated_density","signal_mean"].find(k=>phaseMetrics.includes(k))||phaseMetrics[0]);
+      this.setOptions("clock-metric",phaseMetrics.map(k=>[k,data.metrics.find(m=>m.key===k)?.label||k]),savedMetrics[0]||["corrected_expanded_integrated_density_mean3","corrected_expanded_integrated_density","corrected_integrated_density_mean3","corrected_integrated_density","integrated_density_mean3","integrated_density","signal_mean"].find(k=>phaseMetrics.includes(k))||phaseMetrics[0]);
       this.setOptions("link-source",(data.results?.relations?.sources||[]).map(s=>[s.key,s.title]));
       this.$("frame-slider").max=data.frames.length-1;
       for(const o of this.$("barcode-smoothing").options)o.disabled=+o.value!==1&&data.preview.stride!==1;
@@ -531,9 +531,8 @@
       const result=this.data?.results?.rhythms;if(!result||result.preview)return null;
       if(this.rhythmIndexSource!==result){this.rhythmIndexSource=result;this.rhythmIndex=new Map(result.rows.map(r=>[`${r.identity}:${r.metric}`,r]));}
       const exact=this.rhythmIndex.get(`${identity}:${metric}`);if(exact)return exact;
-      if(metric==="integrated_density")return !this.rhythmAnalyses?this.rhythmIndex.get(`${identity}:integrated_density_mean3`)||null:null;
-      if(metric==="integrated_density_mean3")return !this.rhythmAnalyses?this.rhythmIndex.get(`${identity}:integrated_density`)||null:null;
-      return null;
+      const twin=metric?.endsWith("_mean3")?metric.slice(0,-6):metric+"_mean3";
+      return !this.rhythmAnalyses?this.rhythmIndex.get(`${identity}:${twin}`)||null:null;
     }
     rhythmText(identity,prefix,compact=false){
       const row=this.rhythmFor(identity,prefix);if(!row)return `Cell ${identity} · measurement not analysed`;
@@ -833,7 +832,7 @@
     setTracePicks(saved){
       const build=(kind,options,selected)=>{const list=this.$(`trace-${kind}-list`);list.replaceChildren();for(const [key,text] of options){const label=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.value=key;input.checked=selected.includes(key);label.append(input,document.createTextNode(text));list.append(label);}};
       const old=saved?.controls?.["xp-trace-secondary"],extras=saved?.traceMeasurements??(old&&old!=="none"?[old]:[]);
-      const catalogue=this.measurementCatalogue(),config={selected:extras,catalogue:{...catalogue,metrics:catalogue.metrics.filter(m=>m.key!=="integrated_density_mean3")}};
+      const catalogue=this.measurementCatalogue(),config={selected:extras,catalogue:{...catalogue,metrics:catalogue.metrics.filter(m=>!m.key.endsWith("_mean3"))}};
       this.tracePicker=this.measurementPicker("trace-measurements-list",config);
       this.gridMeasurementPicker=this.measurementPicker("trace-grid-measurements-list",config);
       for(const prefix of ["trace","trace-grid"])window.PyMicrogliaMeasurementPicker.popup(this.$(prefix+"-measurements-picker"),this.$(prefix+"-measurements-list"));

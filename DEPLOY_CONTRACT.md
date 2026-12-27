@@ -1,7 +1,7 @@
 # PyMicroglia deploy contract
 
 <!-- deploy-required-channels: ["github-source", "pypi"] -->
-<!-- deploy-doc-surfaces: {"update": ["README.md", "README_AI.md", "CHANGELOG.md", "mkdocs.yml", "docs/wiki/**", "src/pymicroglia/guide/**", "src/pymicroglia/ui/README.md", "src/pymicroglia/aiify_prepared/**", "src/pymicroglia/*_context.json", "AGENTS.md", "CLAUDE.md"], "ignore": ["development/**", "tests/**", "tools/**", "docs/README.md", "docs/cell-centred-grids-pymicroglia/**", "docs/cell-outline-filters.md", "docs/cell-review-views_COMPLETED/**", "docs/fixed_bugs/**", "docs/linked-exploration_COMPLETED/**", "docs/mitosis-detector/**", "docs/motion-accepted-native-base.md", "docs/motion-complete-accepted-base.md", "docs/project-contracts.md", "docs/tracking-execution.md", "docs/tracking-naming-plan.md", "docs/ui-design/**", "docs/workbench-layout/**", "src/pymicroglia/aiify_map.md", "src/pymicroglia/figure_tables/README.md", "src/pymicroglia/measure/modules/README.md", "src/pymicroglia/tracking/README.md", "src/pymicroglia/video/README.md", "src/pymicroglia/visualisation/README.md"]} -->
+<!-- deploy-doc-surfaces: {"update": ["README.md", "README_AI.md", "CHANGELOG.md", "mkdocs.yml", "docs/wiki/**", "src/pymicroglia/guide/**", "src/pymicroglia/ui/README.md", "src/pymicroglia/aiify_prepared/**", "src/pymicroglia/*_context.json", "AGENTS.md", "CLAUDE.md"], "ignore": ["development/**", "tests/**", "tools/**", "docs/README.md", "docs/cell-centred-grids-pymicroglia/**", "docs/cell-outline-filters.md", "docs/cell-review-views_COMPLETED/**", "docs/fixed_bugs/**", "docs/linked-exploration_COMPLETED/**", "docs/mitosis-detector/**", "docs/motion-accepted-native-base.md", "docs/motion-complete-accepted-base.md", "docs/project-contracts.md", "docs/tracking-execution.md", "docs/tracking-naming-plan.md", "docs/ui-design/**", "docs/workbench-layout/**", "docs/workbench-port-test-baseline.md", "src/pymicroglia/aiify_map.md", "src/pymicroglia/figure_tables/README.md", "src/pymicroglia/measure/modules/README.md", "src/pymicroglia/tracking/README.md", "src/pymicroglia/video/README.md", "src/pymicroglia/visualisation/README.md"]} -->
 
 ## Scope and baseline
 
@@ -46,8 +46,8 @@ Zenodo record or lab copy. GitHub Pages and Read the Docs publish the guide from
    project's copies: refresh them from the template with a reason, or run the
    group's pytest commands from `architecture.yaml` directly and say so.
 3. The pinned dependency ranges must include the published versions used by
-   the checks. PyMicroglia 0.7.0 requires Auto-Organotypic 0.12 and Circadian
-   Workbench 0.26. The cell analysis grids use the Circadian Workbench
+   the checks. PyMicroglia 0.8.0 requires Auto-Organotypic 0.12 and Circadian
+   Workbench 0.26.4 or later in 0.26. The cell analysis grids use the Circadian Workbench
    `analysis_grid` API. Verify the user-facing surfaces before widening either
    range.
 4. Push-guard in push mode must be clean: the repository is public.

@@ -1,4 +1,5 @@
 """Saved radial cell measurements in independent figure views."""
+from ...measure.signal import DEFAULT_REPORTER_METRIC
 from ._declare import Figure,View,Table,Option,figure
 from ..panels import radial
 
@@ -11,4 +12,4 @@ figure(Figure('sholl_kymograph','Radial occupancy from soma over time','morpholo
 from ..panels import traits
 figure(Figure('stable_traits_versus_states','Within-cell versus between-cell variability','morphology',
  views=(View('ranking',traits.ranking,block=True),),reads=(Table('cell_summary',scope='run'),),
- prepare='pymicroglia.figure_tables.traits:prepare',options=(Option('metrics',['area_px','integrated_density_mean3','skeleton_branches','solidity','ramification_index','turnover_index']),Option('hues',[]))))
+ prepare='pymicroglia.figure_tables.traits:prepare',options=(Option('metrics',['area_px',DEFAULT_REPORTER_METRIC,'skeleton_branches','solidity','ramification_index','turnover_index']),Option('hues',[]))))

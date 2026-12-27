@@ -162,6 +162,7 @@ print(mg.describe("register"))
 | [`tracking_tower`](../plots/tracking-tower.md) | Saved identities followed through stacked snapshot planes |
 | `unmix` | Linearly unmix a signal channel from a scaled autofluorescence channel, per frame, with one constant coefficient for the whole recording. |
 | [`upheaval_events`](../plots/upheaval-events.md) | Large cell-footprint changes through time |
+| [`whole_slice_trace`](../plots/whole-slice-trace.md) | Whole-slice light, cells added together |
 | `window` | Re-roll an existing run's summaries inside declared windows, per cell and per frame, with each window's values against its baseline window. Re-measures nothing. |
 
 ## Tracked-cell analysis

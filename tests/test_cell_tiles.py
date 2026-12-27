@@ -45,7 +45,7 @@ def test_common_crop_follows_centres_and_keeps_long_cell_whole(tmp_path):
     raw_path, label_path, raw, labels = _files(tmp_path)
     raw_hash = sha256(raw_path.read_bytes()).hexdigest()
     label_hash = sha256(label_path.read_bytes()).hexdigest()
-    tiles = cell_tiles(raw_path, label_path, source_frame_offset=2)
+    tiles = cell_tiles(raw_path, label_path, source_frame_offset=2, light_measure="total_with_background")
     assert [one.key for one in tiles] == ["1", "2"]
     with tiles[0].open_series() as first, tiles[1].open_series() as second:
         assert first.shape == second.shape == (12, 1, 19, 19)

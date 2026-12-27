@@ -20,6 +20,7 @@ def comparison_request(tmp_path):
         folder.mkdir(parents=True)
         rows = [dict(identity=identity, frame_index=frame, hours=float(frame),
                      signal_mean=identity+number*100+frame, integrated_density=identity+number*100+frame,
+                     corrected_integrated_density=identity+number*100+frame,
                      area_px=identity*2+frame) for identity in range(1, 131) for frame in range(4)]
         pd.DataFrame(rows).to_csv(folder/'cell_frame.csv', index=False)
         movies.append(dict(stem=stem, spec={'condition': 'Control' if number<3 else 'Treatment'},
@@ -461,3 +462,14 @@ def test_multi_run_api_batches_are_atomic_and_support_existing_clients(compariso
         assert response.status_code==422,response.text
     assert request['design']==design
     assert not (Path(request['run'])/'AI_Exports/comparisons/workspace.json').exists()
+
+
+def test_default_light_is_one_measure_for_old_and_new_recordings():
+    import pandas as pd
+    from pymicroglia.figure_tables.comparison import _shared_default_light
+    drawn, bigger = 'corrected_integrated_density', 'corrected_expanded_integrated_density'
+    new = pd.DataFrame({'recording_id': ['new'] * 2, drawn: [1., 2.], bigger: [3., 4.]})
+    old = pd.DataFrame({'recording_id': ['old'] * 2, drawn: [1., 2.]})
+    assert _shared_default_light(new) == bigger
+    assert _shared_default_light(pd.concat([new, old], ignore_index=True)) == drawn
+    assert _shared_default_light(old) == drawn

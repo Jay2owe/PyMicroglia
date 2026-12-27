@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.8.0 - 2026-12-27
+
+The default light measure is now total light **in the outline grown by 3 px, with
+the background removed** (`corrected_expanded_integrated_density_mean3`, was
+`integrated_density_mean3`), in every
+measurement, figure and cell grid. Periods and rhythm calls on light can change
+when an analysis is run again. The background-left-in total mixes in outline
+size, because a bigger outline collects more field glow.
+`metrics=['total_with_background']`, or `light_measure='total_with_background'`
+in the image and video grids, gives the earlier result.
+
+- Five light measures by name: `total` (default), `total_as_drawn`, `total_size_removed`,
+  `total_with_background` and `per_pixel`, each saved per frame and as a
+  three-frame mean. Runs saved before this gain all but `total` when a figure
+  opens them, and use `total_as_drawn` in its place, labelled as such.
+- `best_stretch='5 days'` (or any length) in the trace grid analyses only each
+  cell's most rhythmic stretch. Off by default. `{'days': 5, 'test': 'red_noise'}`
+  gives a p-value that allows for the picking.
+- `timepoints='2 h'` in the trace grid reads each cell every 2 h (any spacing), as
+  an average or a single reading. Off by default.
+- `cell_roi='My region.roi'` keeps only the cells inside any region you draw, or
+  outside it. Off by default.
+- New figure `whole_slice_trace`: the light of a recording's cells added together,
+  once with every cell scaled to count equally and once as measured. Neither is
+  divided by the number of cells.
+- The trace grid keeps its own margins when a title is added, so the legend no longer
+  covers cell names. One-measurement grids stop repeating its name per cell, and long
+  period labels shrink instead of covering the cell's name.
+- `expanded_intensity` now runs in every measurement that includes `intensity`.
+- `significance_method='drift'` / `primary_rhythm_test='drift'`: Circadian
+  Workbench's test for a rhythm beyond a slow reporter's own wandering, tested on
+  all cells of a recording together. An option; no default test changes.
+- The image and video grids take `light_measure`, and their report names it.
+- Needs `circadian-workbench>=0.26.4,<0.27`. Workbench changes no result between 0.26.2
+  and 0.26.4. FFT-NLLS period fits are about 28 times faster, or 200 times with
+  `circadian-workbench[fast]`.
+
 ## 0.7.0 - 2026-12-23
 
 Every rhythm setting now comes from Circadian Workbench. Pass any Workbench
@@ -85,7 +122,7 @@ the FFT-NLLS preset and requires Auto-Organotypic 0.11.3 or later in 0.11.
 
 Fit a cell trace with optional background subtraction and export its period.
 
-## Unreleased
+## 0.8.0 - 2026-12-27
 
 ## 0.5.0 - 2026-12-10
 

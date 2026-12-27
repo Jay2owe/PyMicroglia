@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .declare import Column, declared_columns, list_derived, list_modules
+from .signal import resolve_light_names
 
 __all__ = ["COLUMN_SETTINGS", "COLUMN_SET_SETTINGS", "MetricGroup", "PREFIX",
            "SELECTORS", "build", "group_name", "is_reference", "resolve_metrics",
@@ -260,7 +261,7 @@ def resolve_metrics(values, groups: dict[str, MetricGroup], *,
     resolved: list[str] = []
     for value in values:
         try:
-            members = resolve_one(value, groups)
+            members = resolve_light_names(resolve_one(value, groups))
         except ValueError as error:
             raise ValueError(f"{where}: {error}") from None
         for member in members:

@@ -13,6 +13,7 @@ from auto_organotypic.render.outlines import (DEFAULT_COLOUR,
                                               DEFAULT_OPACITY,
                                               DEFAULT_WIDTH_PX)
 
+from ..measure.signal import DEFAULT_LIGHT_MEASURE
 from .cell_tiles import cell_tiles
 from .cell_selection import select_cell_tiles
 from .cell_display import prepare_cell_display
@@ -111,6 +112,7 @@ def cell_image_grid(raw, labels, *, output_dir=None, output_name=None,
                     event_hour: float | None = None,
                     max_trace_gap_h: float = 4.0,
                     trace_channel: int = 1,
+                    light_measure: str = DEFAULT_LIGHT_MEASURE,
                     centre_method: str = "intensity_weighted",
                     significant_period_only: bool = False,
                     period_recipe: Mapping[str, Any] | str | Path | None = None,
@@ -194,7 +196,8 @@ def cell_image_grid(raw, labels, *, output_dir=None, output_name=None,
         candidates = cell_tiles(
             raw, labels, source_frame_offset=source_frame_offset,
             frame_interval_h=grid_options.get("frame_interval_h"),
-            crop_basis="own_cell", trace_channel=trace_channel)
+            crop_basis="own_cell", trace_channel=trace_channel,
+            light_measure=light_measure)
         selected, selection = select_cell_tiles(
             candidates, raw=raw, significant_period_only=significant_period_only,
             period_recipe=period_recipe, period_decisions=period_decisions,
@@ -216,7 +219,8 @@ def cell_image_grid(raw, labels, *, output_dir=None, output_name=None,
         clamp_to_frame=clamp_to_frame,
         um_per_px=source_um_per_px,
         pixel_scale_bar=bool(grid_options["scale_bar"]),
-        trace_channel=trace_channel, centre_method=centre_method,
+        trace_channel=trace_channel, light_measure=light_measure,
+        centre_method=centre_method,
         outline=show_outline,
         outline_colour=outline_colour, outline_width_px=outline_width_px,
         outline_opacity=outline_opacity, mask_style=mask_style,

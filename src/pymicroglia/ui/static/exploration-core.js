@@ -13,10 +13,14 @@
   }
   const range = values => {const valid=values.filter(finite);if(!valid.length)return [0,1];const lo=Math.min(...valid),hi=Math.max(...valid);return lo===hi?[lo-.5,hi+.5]:[lo,hi];};
   const mean = values => {const a=values.filter(finite);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;};
+  // "Reporter light" is the background-removed light; runs saved without it show the light as recorded.
+  function lightKeys(data) {
+    const pick=keys=>keys.find(key=>data.metrics.some(m=>m.key===key))||null;
+    return {total:pick(["corrected_expanded_integrated_density","corrected_integrated_density","integrated_density"]),mean:pick(["corrected_mean","signal_mean"])};
+  }
   function metricKey(metric,aggregation,data) {
     if(metric!=="light")return metric;
-    const key=aggregation==="mean"?"signal_mean":"integrated_density";
-    return data.metrics.some(m=>m.key===key)?key:null;
+    return lightKeys(data)[aggregation==="mean"?"mean":"total"];
   }
   function selection(data, current={}, patch={}) {
     const s={...current,...patch};
@@ -44,7 +48,7 @@
       metrics:[...(plan.metrics||[])].sort()};
   }
   function sameRhythmPlan(a,b) {return JSON.stringify(a)===JSON.stringify(b);}
-  const api={finite,smooth,range,mean,metricKey,selection,alignFit,scaleSeries,seriesColours,rhythmPlan,sameRhythmPlan};
+  const api={finite,smooth,range,mean,lightKeys,metricKey,selection,alignFit,scaleSeries,seriesColours,rhythmPlan,sameRhythmPlan};
   root.PyMicrogliaExplorationCore=api;
   if(typeof module!=="undefined")module.exports=api;
 })(typeof window!=="undefined"?window:globalThis);

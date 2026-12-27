@@ -1,4 +1,5 @@
 """Views of recorded cell movement and its measured displacement curves."""
+from ...measure.signal import DEFAULT_REPORTER_METRIC
 from ._declare import Figure, View, Table, Input, Option, figure
 from ..panels import motility
 
@@ -17,7 +18,7 @@ figure(Figure('displacement_curves','How centroid displacement grows with elapse
 from ..panels import trajectories
 figure(Figure('identity_trajectories','Centroid paths with independent measured encodings','motility',views=(View('map',trajectories.paths),),
  reads=(Table('cell_frame'),Table('cell_summary'),Table('rhythms',optional=True)),prepare='pymicroglia.figure_tables.trajectories:prepare',
- options=(Option('metrics','net_displacement_px'),Option('trace_luts',None),Option('line_width_metric',''),Option('line_width_range',[.55,2.8]),Option('line_dash_metric',''),Option('rhythm_metric','integrated_density_mean3'),Option('period_bins',[2.,12.,20.,28.,48.]))))
+ options=(Option('metrics','net_displacement_px'),Option('trace_luts',None),Option('line_width_metric',''),Option('line_width_range',[.55,2.8]),Option('line_dash_metric',''),Option('rhythm_metric',DEFAULT_REPORTER_METRIC),Option('period_bins',[2.,12.,20.,28.,48.]))))
 
 from ..panels import tracking_tower
 figure(Figure('tracking_tower','Saved identities followed through stacked snapshot planes','motility',

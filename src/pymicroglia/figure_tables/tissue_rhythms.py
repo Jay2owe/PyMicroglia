@@ -1,6 +1,7 @@
 """Circadian Workbench measurements prepared for the existing tissue maps."""
 from __future__ import annotations
 
+from ..measure.signal import DEFAULT_REPORTER_METRIC
 from dataclasses import dataclass
 import json
 
@@ -25,12 +26,12 @@ class RhythmMap:
 
 RHYTHM_MAPS = {
     "reporter_period_hours": RhythmMap(
-        "Reporter cell period", "Estimated period (h)", ("integrated_density_mean3",)),
+        "Reporter cell period", "Estimated period (h)", (DEFAULT_REPORTER_METRIC,)),
     "turnover_period_hours": RhythmMap(
         "Turnover cell period", "Estimated period (h)", ("turnover_index",),
         role="surveillance"),
     "reporter_fitted_relative_amplitude": RhythmMap(
-        "Fitted reporter relative amplitude", "Fitted amplitude / mean", ("integrated_density_mean3",)),
+        "Fitted reporter relative amplitude", "Fitted amplitude / mean", (DEFAULT_REPORTER_METRIC,)),
     "turnover_fitted_variation": RhythmMap(
         "Turnover fitted variation", "% model-explained variation", ("turnover_index",),
         role="surveillance", limits=(0.0, 100.0)),
@@ -72,8 +73,8 @@ def analyse_rhythm_maps(source, options, frame: pd.DataFrame, requested: list[st
     significance_method = resolved["significance_method"]
     min_cycles = resolved["min_cycles"]
     params = resolved["params"]
-    reporter_metric = str(options.get('reporter_metric', 'integrated_density_mean3'))
-    signal_for = lambda signal: reporter_metric if signal == 'integrated_density_mean3' else signal
+    reporter_metric = str(options.get('reporter_metric', DEFAULT_REPORTER_METRIC))
+    signal_for = lambda signal: reporter_metric if signal == DEFAULT_REPORTER_METRIC else signal
     required = {signal_for(signal) for name in requested
                 for signal in RHYTHM_MAPS[name].signals}
     # Reporter and turnover maps keep their established joint correction family.

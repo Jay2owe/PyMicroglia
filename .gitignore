@@ -57,3 +57,6 @@ graphify-out/
 
 # Lab-workstation test recipe: names this machine's folders.
 .background-checks.json
+
+# Analysis-kit writes a record of every run beside the code; it can hold local paths.
+/.analysis-kit/
