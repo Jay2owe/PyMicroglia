@@ -7,7 +7,10 @@ import types
 
 import pytest
 
+PRODUCER = Path(__file__).resolve().parents[1]/'development/cd68_full_red_green/track_rigid.py'
 
+
+@pytest.mark.skipif(not PRODUCER.is_file(), reason='development/cd68_full_red_green is not kept in the repository')
 @pytest.mark.parametrize('receipt', [None, {'status': 'passed', 'code_sha256': {'changed.py': 'old'}}])
 def test_batch_always_requests_verified_stage_resume(tmp_path, monkeypatch, receipt):
     task = tmp_path/'task'
@@ -31,7 +34,7 @@ def test_batch_always_requests_verified_stage_resume(tmp_path, monkeypatch, rece
     stub = types.ModuleType('track_measure')
     stub.ROOT, stub.AUTO, stub.recorded = task, automation, recorded
     monkeypatch.setitem(sys.modules, 'track_measure', stub)
-    producer = Path(__file__).resolve().parents[1]/'development/cd68_full_red_green/track_rigid.py'
+    producer = PRODUCER
     spec = importlib.util.spec_from_file_location('full_recording_checkpoint_test', producer)
     loaded = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loaded)

@@ -101,9 +101,7 @@ def test_empty_and_invalid_foreground():
 
 
 def test_canonical_and_frozen_patch_match():
-    root=Path(__file__).parents[2]
-    canonical=(root/'Motion/code/parallel_identity_repairs.py').read_text()
-    ns={}; exec(canonical,ns)
+    canonical=(Path(__file__).parent/'fixtures/motion_functions/parallel_identity_repairs.py').read_text()
     code=ast.get_source_segment(Path(r.__file__).read_text(),next(n for n in ast.parse(Path(r.__file__).read_text()).body
                  if isinstance(n,ast.FunctionDef) and n.name=='compose_identity_repairs'))
     assert code in canonical
@@ -111,8 +109,8 @@ def test_canonical_and_frozen_patch_match():
     original,patched=r.repaired_function((engine/'code/accepted_history.py').read_bytes().decode())
     assert 'field-derived alias and continuity repairs conflict' in original
     assert 'field-derived alias and continuity repairs conflict' not in patched
-    current=(root/'Motion/code/accepted_history.py').read_text()
-    assert r.repaired_function(current)[0]==r.repaired_function(current)[1]
+    # An engine that already composes the repairs is left alone.
+    assert r.repaired_function(patched)==(patched,patched)
 
 
 def test_install_patches_captured_wrappers_and_only_stage22_signature(tmp_path):

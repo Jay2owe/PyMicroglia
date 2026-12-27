@@ -117,7 +117,7 @@ def test_adapter_signature_restore_and_canonical_parity(native,tmp_path):
     assert module._trace_events is old
     with pytest.raises(AssertionError,match='events overlap'): old(*fixture())
     assert Path(module.__file__).read_text()==source
-    canonical=(Path(__file__).parents[2]/'Motion/code/local_lineage_reservations.py').read_text()
+    canonical=(Path(__file__).parent/'fixtures/motion_functions/local_lineage_reservations.py').read_text()
     assert repair.repaired_function(canonical)[0]==repair.repaired_function(source)[1]
     p=tmp_path/'local_lineage_overlap_repair.json';d=json.loads(p.read_text());d['version']='changed';p.write_text(json.dumps(d))
     with repair.install(None,context,tmp_path) as again:pass

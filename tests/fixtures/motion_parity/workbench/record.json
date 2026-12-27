@@ -1,9 +1,14 @@
 {
-  "circadian_workbench": "0.20.0",
+  "circadian_workbench": "0.26.5",
   "settings": {
     "detrend": "robust_linear",
     "reference_metric": "corrected_mean",
-    "reporter_metric": "corrected_mean"
+    "reporter_metric": "corrected_mean",
+    "period_config": {
+      "lomb_period_rule": "workbench",
+      "chi_square_period_rule": "workbench",
+      "circular_rule": "pycircstat2"
+    }
   },
   "tables": [
     "figure_all_cell_trace_grid.csv.gz",

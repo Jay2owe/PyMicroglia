@@ -27,17 +27,25 @@ HERE = Path(__file__).resolve().parent
 BASELINE = HERE / 'workbench'
 RECORD = BASELINE / 'record.json'
 
+#: The rules Workbench used until it changed those defaults (chi-square in 0.20.2,
+#: Lomb-Scargle and the Rayleigh test below ten phases in 0.22.0). Named here, the
+#: fits keep their earlier values.
+MOTION_PERIOD_RULES = {'lomb_period_rule': 'workbench', 'chi_square_period_rule': 'workbench',
+                       'circular_rule': 'pycircstat2'}
+
 #: Motion's settings, pinned so later package defaults (``asls`` detrending,
 #: the background-removed reporter total) do not enter a parity check.
 MOTION_SETTINGS = {'detrend': 'robust_linear', 'reference_metric': 'corrected_mean',
-                   'reporter_metric': 'corrected_mean'}
+                   'reporter_metric': 'corrected_mean', 'period_config': MOTION_PERIOD_RULES}
 
 #: Motion's module settings in the measured run where later defaults moved
 #: (the reporter and ``asymmetric_least_squares`` detrending). The rhythms
 #: block in ``config.json`` already pins its own.
 MOTION_MODULE_SETTINGS = {
     'coupling': {'metric_pairs': [['turnover_index', 'corrected_mean'], ['area_px', 'turnover_index']],
-                 'between_metrics': ['corrected_mean'], 'detrend': 'robust_linear'},
+                 'between_metrics': ['corrected_mean'], 'detrend': 'robust_linear',
+                 'workbench_config': MOTION_PERIOD_RULES},
+    'rhythms': {'workbench_config': MOTION_PERIOD_RULES, 'circadian_band_hours': [20.0, 28.0]},
     'recurrence': {'detrend': 'robust_linear'},
     'trend': {'metrics': ['area_px', 'corrected_mean', 'solidity', 'ramification_index',
                           'turnover_index', 'step_px']},
@@ -310,12 +318,22 @@ def differences(name, table, *, columns=None):
     return found[:50]
 
 
+def _without_period_rules(cell):
+    """Saved analysis settings without ``MOTION_PERIOD_RULES``, which Motion had no need to name."""
+    settings = json.loads(cell)
+    if settings.get('workbench_config') == MOTION_PERIOD_RULES:
+        settings['workbench_config'] = {}
+    return json.dumps(settings)
+
+
 def motion_differences(actual, frozen, moved=WORKBENCH_COLUMNS):
     """Cells outside the Workbench outputs (``moved``) that depart from Motion."""
     from tests.test_motion_parity import _same_cell
     actual = as_written(actual)
     if list(actual) != list(frozen) or len(actual) != len(frozen):
         return ['shape or columns differ from Motion']
+    if 'analysis_parameters_json' in actual:
+        actual['analysis_parameters_json'] = actual['analysis_parameters_json'].map(_without_period_rules)
     return [f'row {i} {c}: {a!r} != Motion {b!r}' for c in frozen if c not in moved
             for i, (a, b) in enumerate(zip(actual[c], frozen[c])) if not _same_cell(c, a, b)][:50]
 

@@ -48,7 +48,7 @@ def evaluate(offset, *, old=False, donor=11, host=27, padding=0, empty=False, ca
     source, ns = fixture_code()
     original, patched = repair.repaired_function(source)
     if canonical:
-        path = Path(__file__).parents[2] / 'Motion/code/accepted_history.py'
+        path = Path(__file__).parent / 'fixtures/motion_functions/accepted_history.py'
         # The Motion project keeps the names from before tools/rename_motion_engine.py.
         sys.path.insert(0, str(Path(__file__).parents[1] / 'tools'))
         from rename_motion_engine import Rewrite, renames

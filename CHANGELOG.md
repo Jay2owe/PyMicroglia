@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+No result changes.
+
+- `rhythm_methods.csv` declares its `reason` column, which says why a method gave
+  no period.
+- `pymicroglia.pipelines.native_red_green.measure_native` runs the red/green
+  light step alone: tracked outlines moved onto the original camera frames, then
+  both channels totalled there.
+- `tools/recover_measurement_receipt.py` says what is missing when the
+  run-receipt helper is not installed.
+- The test suite passes from a fresh copy of the repository. It no longer needs
+  files from the author's computer, and the recorded rhythm tables match the
+  supported Circadian Workbench releases.
+
 ## 0.8.0 - 2026-12-27
 
 The default light measure is now total light **in the outline grown by 3 px, with

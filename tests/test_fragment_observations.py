@@ -122,8 +122,7 @@ def test_context_source_record_and_canonical_parity(modules,tmp_path):
     assert feedback.methods is methods and base.select_paths is old
     path=tmp_path/'fragment_observation_repair.json'
     assert json.loads(path.read_text())['version']==repair.VERSION
-    canonical=(Path(__file__).parents[2]/'Motion/issues/ISSUE-009-completed-feedback-rule-optimization/analysis/completed_feedback_tuning/code/reunite_recurrent_weak_branch_paths.py').resolve()
-    canonical=Path('\\\\?\\'+str(canonical)) if sys.platform=='win32' else canonical
+    canonical=Path(__file__).parent/'fixtures/motion_functions/reunite_recurrent_weak_branch_paths.py'
     assert repair.repaired_function(canonical.read_text())[0]==repair.repaired_function(Path(base.__file__).read_text())[1]
     value=json.loads(path.read_text());value['version']='changed';path.write_text(json.dumps(value))
     with pytest.raises(ValueError,match='changed within recording'):

@@ -123,17 +123,15 @@ def test_motion_masks_native_both_channels_and_exact_display_workspace(tmp_path,
     assert before=={name:digest(path) for name,path in paths.items()}
     # The requested three-trace grids must show the measured values unchanged,
     # without the grid family's usual smoothing, detrending or normalization.
-    import importlib.util
-    producer=Path(__file__).parents[1]/'development/cd68_full_red_green/review_ready.py'
-    spec=importlib.util.spec_from_file_location('ready_review_test',producer)
-    review=importlib.util.module_from_spec(spec);spec.loader.exec_module(review)
-    review.BUNDLE=tmp_path/'grids';review.BUNDLE.mkdir()
-    review.grids('recording',workspace)
+    from pymicroglia.figure_tables.actions import cell_grid
+    metrics=['integrated_density','expanded_integrated_density','corrected_expanded_integrated_density']
     for channel in ('red','green'):
-        assert (review.BUNDLE/f'recording_{channel}.svg').is_file()
-        assert (review.BUNDLE/f'recording_{channel}.png').is_file()
-        plotted=pd.read_csv(review.BUNDLE/f'figure_data_recording_{channel}.csv')
-        assert set(plotted.metric)==set(review.METRICS)
+        grid=cell_grid(workspace,stem=f'recording_{channel}',output_dir=tmp_path/'grids',output_formats=('svg','png'),
+            analysis='trace',cells='all',metrics=metrics,preprocessing={'mean_frames':1,'detrend':'none'},
+            analysis_parameters={'period_testing':False,'fft_component_test':False,'trace_normalization':'none'})
+        assert {Path(path).suffix for path in grid['figures'] if Path(path).is_file()}=={'.svg','.png'}
+        plotted=pd.read_csv(grid['table'])
+        assert set(plotted.metric)==set(metrics)
         np.testing.assert_allclose(plotted.value,plotted.raw_value,equal_nan=True)
 
 

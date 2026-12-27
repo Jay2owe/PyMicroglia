@@ -183,6 +183,23 @@ recorded as `workbench/figure_*.gz`. Motion froze only a hash of
 Figure defaults that name `integrated_density_mean3` are drawn with Motion's
 `corrected_mean`.
 
+The comparison also names the settings whose defaults have moved since Motion,
+so those numbers still match without recording them again: Workbench's earlier
+Lomb-Scargle and chi-square period rules and its earlier Rayleigh p-value
+(`MOTION_PERIOD_RULES`), and the 20-28 h circadian band.
+
+The baseline was recorded again on 2026-12-27 with Workbench 0.26.5. With those
+settings named, these are the only differences from the 0.20.0 baseline:
+
+| What moved | Why |
+|---|---|
+| F periodogram rows of `rhythm_methods.csv`: period (11.80 to 12.05 h), phase, amplitude, fit and p-value | Workbench 0.21.0 removed a bias that made F periods about half a bin short; no setting restores the old numbers |
+| Settings inside the stored run records | Workbench has added settings and changed two JTK defaults that these runs do not use |
+| Input fingerprint inside the stored run records | it now covers the imaging frame interval; left out, all 74 recorded fingerprints come back, so the samples are the same |
+| List of configurations inside the stored run records | it now names the default 15-minute bin beside the 30-minute bin the run used |
+
+Releases 0.26.4 and 0.26.5 give the same tables.
+
 Re-run that script only after confirming a Workbench change is intended. It
 takes the groups to record (`spatial`, `tissue`, `figure`, `measured`; all
 four when none is named), so one group can be added without re-recording the

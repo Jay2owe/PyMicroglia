@@ -9,9 +9,13 @@ import json
 from pathlib import Path
 
 
+RECEIPT_SCRIPT = Path.home()/'.claude/skills/run-receipt/scripts/run_receipt.py'
+
+
 def receipt_api():
-    path = Path.home()/'.claude/skills/run-receipt/scripts/run_receipt.py'
-    spec = importlib.util.spec_from_file_location('shared_run_receipt', path)
+    if not RECEIPT_SCRIPT.is_file():
+        raise FileNotFoundError(f'Receipt recovery needs the run-receipt helper at {RECEIPT_SCRIPT}')
+    spec = importlib.util.spec_from_file_location('shared_run_receipt', RECEIPT_SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

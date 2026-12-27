@@ -123,7 +123,7 @@ def test_frozen_runner_integration_records_and_restores(groups,tmp_path):
 
 
 def test_canonical_motion_rule_matches_archive_adapter(groups):
-    path=Path(__file__).parents[2]/'Motion/issues/ISSUE-009-completed-feedback-rule-optimization/analysis/completed_feedback_tuning/code/reunite_large_process_groups.py'
+    path=Path(__file__).parent/'fixtures/motion_functions/reunite_large_process_groups.py'
     canonical=path.read_text()
     old,new=repair.repaired_function(canonical)
     assert old==new

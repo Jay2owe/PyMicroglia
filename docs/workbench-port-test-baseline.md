@@ -5,6 +5,12 @@ The full suite already had 68 failing tests (53 failures, 15 errors) at
 (3090 passed, 111 skipped), before any port change. A failure in this list
 after the port is not a port regression; any other is.
 
+None of these is expected to fail any more. The last 24 were fixed on
+2026-12-27, so any failure is now new. Eight tests are skipped where the file
+they check is not on the computer: four need the run-receipt helper and four
+need `development/cd68_full_red_green`, which is kept outside the repository.
+The list below is the record of the starting point.
+
 ```
 ERROR tests/test_auto_microglia.py::test_all_six_motion_inputs_are_prepared_and_pinned
 ERROR tests/test_auto_microglia.py::test_motion_gets_a_file_it_can_verify_rather_than_a_folder_to_guess_at

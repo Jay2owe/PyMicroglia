@@ -10,6 +10,8 @@ import tifffile
 SPEC=importlib.util.spec_from_file_location('measurement_receipt_recovery',Path(__file__).parents[1]/'tools/recover_measurement_receipt.py')
 recovery=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(recovery)
 
+pytestmark=pytest.mark.skipif(not recovery.RECEIPT_SCRIPT.is_file(),reason='The run-receipt helper is not installed')
+
 
 @pytest.fixture
 def completed(tmp_path):

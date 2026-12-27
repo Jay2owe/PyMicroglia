@@ -57,14 +57,35 @@ def validate_options(*, phase=None, red=None, green=None, registration_manifest=
     return entries
 
 
+def measure_native(inputs, transforms, channels, *, folder, native_shape, source_frame_offset,
+                   frame_times, frame_interval_h, outline_options, validity=None, claim=''):
+    """Move tracked outlines onto the original camera frames and total both channels there.
+
+    ``inputs`` maps ``labels`` and ``foreground`` (and optionally ``unclaimed`` and
+    ``provenance``) to their files. Writes ``native_masks/``, ``blocked.tif`` and
+    ``measurement/`` in ``folder``; returns the native masks, the blocked-pixel file
+    and the measurement report.
+    """
+    from ..tracking.native_masks import project
+    from ..measure.expanded_channels import measure, blocked_foreground
+    folder = Path(folder)
+    native = project(inputs, transforms, native_shape=native_shape, output_dir=folder/'native_masks',
+                     source_frame_offset=source_frame_offset)['outputs']
+    blocked = blocked_foreground(native['labels']['path'], native['foreground']['path'], validity=validity,
+        source_frame_offset=source_frame_offset, unclaimed=native.get('unclaimed',{}).get('path'),
+        output=folder/'blocked.tif')
+    report = measure(channels, native['labels']['path'], output_dir=folder/'measurement', blocked=blocked,
+        options=outline_options, source_frame_offset=source_frame_offset, frame_interval_h=frame_interval_h,
+        frame_times=frame_times, claim=claim)
+    return native, blocked, report
+
+
 def _one(entry, folder, settings):
     import numpy as np
     import tifffile
     from auto_organotypic.native_channel_registration import export, digest, anticipated_download_bytes
     from ..tracking.fluorescence import prepare, foreground, refine
     from ..tracking import run as track
-    from ..tracking.native_masks import project
-    from ..measure.expanded_channels import measure, blocked_foreground
     folder.mkdir(parents=True, exist_ok=True)
     if entry.get('registration_manifest'):
         manifest_path = Path(entry['registration_manifest']).resolve()
@@ -119,19 +140,14 @@ def _one(entry, folder, settings):
     for role in ('unclaimed', 'provenance'):
         if tracking.get(role):
             inputs[role] = {'path':tracking[role]}
-    projection = project(inputs, roles['source_to_canvas']['path'], native_shape=registration['native_shape'][1:],
-                         output_dir=folder/'native_masks', source_frame_offset=offset)
-    native = projection['outputs']
-    blocked = blocked_foreground(native['labels']['path'], native['foreground']['path'],
-        validity=roles.get('native_validity',{}).get('path'),
-        source_frame_offset=offset, unclaimed=native.get('unclaimed',{}).get('path'), output=folder/'blocked.tif')
     outline_options = dict(margin_px=settings['expansion_px'] if settings['outline_mode']=='expanded' else 0.,
         background_inner_px=settings['background_inner_px'], background_outer_px=settings['background_outer_px'],
         min_background_px=settings['min_background_px'], background_statistic=settings['background_statistic'])
-    report = measure({'Red':roles['red_original']['path'], 'Green':roles['green_original']['path']},
-        native['labels']['path'], output_dir=folder/'measurement', blocked=blocked, options=outline_options,
-        source_frame_offset=offset, frame_interval_h=settings['frame_interval_h'], frame_times=roles['frame_clock']['path'],
-        claim=settings['claim'])
+    native, blocked, report = measure_native(inputs, roles['source_to_canvas']['path'],
+        {'Red':roles['red_original']['path'], 'Green':roles['green_original']['path']},
+        folder=folder, native_shape=registration['native_shape'][1:], source_frame_offset=offset,
+        frame_times=roles['frame_clock']['path'], frame_interval_h=settings['frame_interval_h'],
+        outline_options=outline_options, validity=roles.get('native_validity',{}).get('path'), claim=settings['claim'])
     if model_hash is not None and digest(settings['mask_weights']) != model_hash:
         raise ValueError('Mask model checkpoint changed during the workflow')
     return dict(folder=str(folder), mask_weights_sha256=model_hash,
