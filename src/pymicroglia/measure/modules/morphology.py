@@ -19,11 +19,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from scipy import ndimage as ndi
-from skimage.measure import regionprops
 from skimage.morphology import skeletonize
 
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
+from pymicroglia.measure.piece_shapes import branch_table, region_shapes, skeleton_counts
+from pymicroglia.measure.pieces import Pieces, column, exact_limit, pieces_of
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
 METHOD_VERSION = "2026-09-21-morphology-v1"
@@ -255,9 +256,80 @@ def _anchor(mask: np.ndarray, signal: np.ndarray | None) -> tuple[tuple[float, f
     return (y, x), inside
 
 
-def _touches_border(bbox: tuple[int, int, int, int], shape: tuple[int, int]) -> bool:
-    min_row, min_col, max_row, max_col = bbox
-    return min_row == 0 or min_col == 0 or max_row == shape[0] or max_col == shape[1]
+def _image(pieces: Pieces, index: int) -> np.ndarray:
+    """One piece as a true/false image of its own box."""
+    out = np.zeros((int(pieces.y1[index] - pieces.y0[index]), int(pieces.x1[index] - pieces.x0[index])), dtype=bool)
+    own = slice(pieces.start[index], pieces.start[index] + pieces.count[index])
+    out[pieces.y[own] - pieces.y0[index], pieces.x[own] - pieces.x0[index]] = True
+    return out
+
+
+def _anchors(pieces: Pieces, raw: np.ndarray | None, wanted: np.ndarray):
+    """:func:`_anchor` of every wanted piece, in rows and columns of its own box."""
+    y = (pieces.sum_y - pieces.y0 * pieces.count) / pieces.count
+    x = (pieces.sum_x - pieces.x0 * pieces.count) / pieces.count
+    inside = np.zeros(pieces.size, dtype=bool)
+    alone = np.zeros(pieces.size, dtype=bool)
+    if raw is not None:
+        values = pieces.values(raw)
+        start, count = pieces.start, pieces.count
+        limit = exact_limit(values, start)
+        down = values * (pieces.y - np.repeat(pieces.y0, count))
+        along = values * (pieces.x - np.repeat(pieces.x0, count))
+        total = np.add.reduceat(values, start)
+        # With a value below zero the running sum could pass the final one.
+        exact = (np.minimum.reduceat(values, start) >= 0) & (total > 0)
+        down, along = np.add.reduceat(down, start), np.add.reduceat(along, start)
+        exact &= np.maximum(total, np.maximum(down, along)) < limit
+        y[exact], x[exact] = down[exact] / total[exact], along[exact] / total[exact]
+        alone = wanted & ~exact
+        for index in np.flatnonzero(alone):
+            box = np.s_[pieces.y0[index]:pieces.y1[index], pieces.x0[index]:pieces.x1[index]]
+            (y[index], x[index]), inside[index] = _anchor(
+                _image(pieces, index), raw[pieces.frame[index]][box].astype(np.float64))
+    rest = np.flatnonzero(wanted & ~alone)
+    row, col = np.rint(y[rest]).astype(np.int64), np.rint(x[rest]).astype(np.int64)
+    within = ((row >= 0) & (row < (pieces.y1 - pieces.y0)[rest])
+              & (col >= 0) & (col < (pieces.x1 - pieces.x0)[rest]))
+    rest, row, col = rest[within], row[within], col[within]
+    inside[rest] = pieces.labels[pieces.frame[rest], row + pieces.y0[rest], col + pieces.x0[rest]] == pieces.label[rest]
+    return y, x, inside
+
+
+def _square(values: np.ndarray) -> np.ndarray:
+    """``float(v) ** 2`` of each value, which Python takes from the C library."""
+    return np.array([v ** 2 for v in values.tolist()])
+
+
+def _equivalent_diameter(areas: np.ndarray) -> np.ndarray:
+    """``regionprops``' diameter of the circle of the same area, one power per distinct area."""
+    distinct, where = np.unique(areas, return_inverse=True)
+    return np.array([(4 * (np.int64(a) * 1.0) / np.pi) ** (1 / 2) for a in distinct])[where]
+
+
+def _branch_summary(branches: dict[str, np.ndarray], size: int, drawn: np.ndarray) -> dict[str, np.ndarray]:
+    """The per-cell-frame account of its branches; an average over none is blank."""
+    owner = branches["piece"]
+    count = np.bincount(owner, minlength=size)
+    start = np.cumsum(count) - count
+    lengths, orders = branches["branch_px"], branches["branch_order"]
+    longest, mean, median, deepest = (np.full(size, np.nan) for _ in range(4))
+    total = np.zeros(size)
+    for n in np.unique(count[count > 0]):
+        some = np.flatnonzero(count == n)
+        table = lengths[start[some][:, None] + np.arange(n)]
+        longest[some], mean[some] = table.max(axis=1), table.mean(axis=1)
+        median[some], total[some] = np.median(table, axis=1), table.sum(axis=1)
+        deepest[some] = np.fmax.reduce(orders[start[some][:, None] + np.arange(n)], axis=1)
+    return {
+        "branch_count": column(count, drawn),
+        "longest_branch_px": longest,
+        "mean_branch_px": mean,
+        "median_branch_px": median,
+        "total_branch_px": column(total, drawn),
+        "tip_branch_count": column(np.bincount(owner[branches["branch_is_tip"]], minlength=size), drawn),
+        "max_branch_order": deepest,
+    }
 
 
 #: What this module writes, and how the rest of the package should say it. The
@@ -329,114 +401,81 @@ WRITES = (
 def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     params = {**DEFAULTS, **context.module_params("morphology")}
     scale = context.scale
-    field_shape = context.labels.shape[1:]
-    rows: list[dict] = []
-    branch_rows: list[dict] = []
+    pieces = pieces_of(context)
+    if not pieces.size:
+        # What an empty list of rows always did here: there is no table to sort.
+        raise KeyError("identity")
+    shapes = region_shapes(pieces)
+    area = pieces.count.astype(float)
+    perimeter, minor = shapes["perimeter"], shapes["axis_minor_length"]
+    major = shapes["axis_major_length"]
+    is_fragment = area < params["min_area_px_for_shape_ratios"]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        circularity = np.where(perimeter > 0, 4.0 * np.pi * area / _square(perimeter), np.nan)
+        shape_ratios_valid = (~is_fragment & (perimeter > 0) & np.isfinite(circularity)
+                              & (circularity <= params["max_plausible_circularity"]))
+        columns = {
+            "identity": pieces.label,
+            "frame_index": pieces.frame,
+            "centroid_y": pieces.centre_y,
+            "centroid_x": pieces.centre_x,
+            "area_px": area,
+            "perimeter_px": perimeter,
+            "convex_area_px": shapes["area_convex"],
+            "equivalent_diameter_px": _equivalent_diameter(pieces.count),
+            "major_axis_px": major,
+            "minor_axis_px": minor,
+            "orientation_rad": shapes["orientation"],
+            "eccentricity": shapes["eccentricity"],
+            "solidity": area / shapes["area_convex"],
+            "extent": area / ((pieces.y1 - pieces.y0) * (pieces.x1 - pieces.x0)),
+            "euler_number": shapes["euler_number"],
+            "circularity": np.where(shape_ratios_valid, circularity, np.nan),
+            # Perimeter for a given area, normalised so a disc is 1.
+            "ramification_index": np.where(shape_ratios_valid, perimeter / (2.0 * np.sqrt(np.pi * area)), np.nan),
+            "aspect_ratio": np.where(minor > 0, major / minor, np.nan),
+            "is_fragment": is_fragment,
+            "n_components": shapes["n_components"],
+            "shape_ratios_valid": shape_ratios_valid,
+            "touches_border": ((pieces.y0 == 0) | (pieces.x0 == 0)
+                               | (pieces.y1 == pieces.shape[0]) | (pieces.x1 == pieces.shape[1])),
+        }
 
-    for frame_index in range(context.n_frames):
-        frame = context.labels[frame_index]
-        signal = context.raw[frame_index] if context.raw is not None else None
-        for region in regionprops(frame):
-            area = float(region.area)
-            perimeter = float(region.perimeter)
-            convex_area = float(region.area_convex)
-            minor = float(region.axis_minor_length)
-            is_fragment = area < params["min_area_px_for_shape_ratios"]
-            n_components = int(ndi.label(region.image, structure=np.ones((3, 3)))[1])
-            circularity = 4.0 * np.pi * area / perimeter ** 2 if perimeter > 0 else np.nan
-            shape_ratios_valid = bool(
-                (not is_fragment)
-                and perimeter > 0
-                and np.isfinite(circularity)
-                and circularity <= params["max_plausible_circularity"]
-            )
-            if not shape_ratios_valid:
-                circularity = np.nan
+    drawn = (area >= params["min_area_px_for_skeleton"]) & bool(params["compute_skeleton"])
+    branches = None
+    if drawn.any():
+        for name, values in skeleton_counts(pieces).items():
+            columns[name] = column(values, drawn)
+        # The anchor the branch orders are measured from: the cell body, taken
+        # from the raw signal where there is one, in the cell's own box.
+        anchor_y, anchor_x, inside = _anchors(pieces, context.raw, drawn)
+        columns["soma_centre_inside"] = column(inside, drawn)
+        branches = branch_table(pieces, drawn, anchor_y, anchor_x,
+                                lambda index: branch_geometry(
+                                    skeletonize(_image(pieces, index)), (anchor_y[index], anchor_x[index])))
+        columns.update(_branch_summary(branches, pieces.size, drawn))
+    else:
+        for name in ("skeleton_px", "skeleton_endpoints", "skeleton_junctions", "skeleton_branches",
+                     "soma_centre_inside", "branch_count", "longest_branch_px", "mean_branch_px",
+                     "median_branch_px", "total_branch_px", "tip_branch_count", "max_branch_order"):
+            columns[name] = np.full(pieces.size, np.nan)
 
-            row = {
-                "identity": int(region.label),
-                "frame_index": frame_index,
-                "centroid_y": float(region.centroid[0]),
-                "centroid_x": float(region.centroid[1]),
-                "area_px": area,
-                "perimeter_px": perimeter,
-                "convex_area_px": convex_area,
-                "equivalent_diameter_px": float(region.equivalent_diameter_area),
-                "major_axis_px": float(region.axis_major_length),
-                "minor_axis_px": minor,
-                "orientation_rad": float(region.orientation),
-                "eccentricity": float(region.eccentricity),
-                "solidity": float(region.solidity),
-                "extent": float(region.extent),
-                "euler_number": int(region.euler_number),
-                "circularity": circularity,
-                # Perimeter for a given area, normalised so a disc is 1.
-                "ramification_index": (
-                    perimeter / (2.0 * np.sqrt(np.pi * area)) if shape_ratios_valid else np.nan
-                ),
-                "aspect_ratio": (
-                    float(region.axis_major_length) / minor if minor > 0 else np.nan
-                ),
-                "is_fragment": bool(is_fragment),
-                "n_components": n_components,
-                "shape_ratios_valid": shape_ratios_valid,
-                "touches_border": _touches_border(region.bbox, field_shape),
-            }
+    if scale.calibrated:
+        columns["area_um2"] = scale.area(area)
+        columns["perimeter_um"] = scale.length(perimeter)
+        columns["equivalent_diameter_um"] = scale.length(columns["equivalent_diameter_px"])
+        columns["skeleton_length_um"] = scale.length(columns["skeleton_px"])
 
-            if params["compute_skeleton"] and area >= params["min_area_px_for_skeleton"]:
-                skeleton = skeletonize(region.image)
-                row.update(skeleton_stats(region.image, skeleton))
-
-                # The anchor the branch orders are measured from: the cell body,
-                # taken from the raw signal where there is one. `region.image`
-                # is cropped to the bounding box, so the raw has to be cropped
-                # the same way before the two can be weighed against each other.
-                top, left, bottom, right = region.bbox
-                window = signal[top:bottom, left:right].astype(np.float64) if signal is not None else None
-                anchor, inside = _anchor(region.image, window)
-                row["soma_centre_inside"] = inside
-
-                branches = branch_geometry(skeleton, anchor)
-                lengths = np.array([b["branch_px"] for b in branches], dtype=float)
-                orders = np.array([b["branch_order"] for b in branches], dtype=float)
-                row.update({
-                    "branch_count": len(branches),
-                    "longest_branch_px": float(lengths.max()) if lengths.size else np.nan,
-                    "mean_branch_px": float(lengths.mean()) if lengths.size else np.nan,
-                    "median_branch_px": float(np.median(lengths)) if lengths.size else np.nan,
-                    "total_branch_px": float(lengths.sum()) if lengths.size else 0.0,
-                    "tip_branch_count": int(sum(b["branch_is_tip"] for b in branches)),
-                    "max_branch_order": (
-                        float(np.nanmax(orders)) if orders.size and np.any(np.isfinite(orders))
-                        else np.nan
-                    ),
-                })
-                for branch in branches:
-                    branch_rows.append({
-                        "identity": int(region.label),
-                        "frame_index": frame_index,
-                        **branch,
-                    })
-            else:
-                row.update({"skeleton_px": np.nan, "skeleton_endpoints": np.nan,
-                            "skeleton_junctions": np.nan, "skeleton_branches": np.nan,
-                            "soma_centre_inside": np.nan, "branch_count": np.nan,
-                            "longest_branch_px": np.nan, "mean_branch_px": np.nan,
-                            "median_branch_px": np.nan, "total_branch_px": np.nan,
-                            "tip_branch_count": np.nan, "max_branch_order": np.nan})
-
-            if scale.calibrated:
-                row["area_um2"] = scale.area(area)
-                row["perimeter_um"] = scale.length(perimeter)
-                row["equivalent_diameter_um"] = scale.length(row["equivalent_diameter_px"])
-                row["skeleton_length_um"] = scale.length(row["skeleton_px"])
-
-            rows.append(row)
-
-    cell_frame = pd.DataFrame(rows).sort_values(["identity", "frame_index"]).reset_index(drop=True)
-    branches = pd.DataFrame(
-        branch_rows,
-        columns=["identity", "frame_index", "branch", "branch_px", "branch_pixels",
-                 "branch_order", "branch_is_tip", "branch_end_distance_px"],
-    ).sort_values(["identity", "frame_index", "branch"]).reset_index(drop=True)
+    cell_frame = pd.DataFrame(columns).sort_values(["identity", "frame_index"]).reset_index(drop=True)
+    names = ["identity", "frame_index", "branch", "branch_px", "branch_pixels",
+             "branch_order", "branch_is_tip", "branch_end_distance_px"]
+    if branches is None or not len(branches["piece"]):
+        table = pd.DataFrame([], columns=names)
+    else:
+        owner, order = branches["piece"], branches["branch_order"]
+        table = pd.DataFrame({
+            "identity": pieces.label[owner], "frame_index": pieces.frame[owner],
+            **{name: branches[name] for name in names[2:]},
+            "branch_order": order if np.isnan(order).any() else order.astype(np.int64)})
+    branches = table.sort_values(["identity", "frame_index", "branch"]).reset_index(drop=True)
     return {"morphology": cell_frame, "branches": branches}

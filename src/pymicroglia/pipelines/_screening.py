@@ -57,6 +57,15 @@ def file_hash(path: str | Path) -> str:
 
 def _json_value(value):
     """Use JSON null for missing science; raw non-finite kinds have their own mask."""
+    kind = type(value)
+    if kind is str or kind is int or kind is bool or value is None:
+        return value
+    if kind is float:
+        return value if math.isfinite(value) else None
+    if kind is dict:
+        return {k if type(k) is str else str(k): _json_value(v) for k, v in value.items()}
+    if kind is list or kind is tuple:
+        return [_json_value(v) for v in value]
     if isinstance(value, Mapping):
         return {str(k): _json_value(v) for k, v in value.items()}
     if isinstance(value, (list, tuple, np.ndarray)):

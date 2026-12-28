@@ -8,13 +8,16 @@ Numerical fitting lives in Circadian Workbench and is reached through workbench.
 from pathlib import Path
 from collections.abc import Mapping
 import hashlib
+import os
 import numpy as np
 from scipy import ndimage as ndi
 from . import workbench
+from .measure.pieces import in_threads
 
 METHOD_VERSION='2026-10-15-shared-recording-optical-rhythm'
 PATTERNS=('uniform','boundary','centre','thin')
 BLURS=(1.5,2.5,3.5)
+TOGETHER=64  # outlines measured on one sheet
 
 
 def parameter_choices():
@@ -32,6 +35,123 @@ def _patterns(mask,patterns):
         else:raise ValueError('Unknown emission pattern: '+str(name))
         total=field.sum();fields.append(field/total if total else field)
     return np.array(fields)
+
+
+def _cell_boxes(labels):
+    """``{identity: (first pixel, last pixel)}`` over the whole recording, in identity order."""
+    def one(frame):
+        y,x=np.nonzero(frame);names,which=np.unique(frame[y,x],return_inverse=True)
+        low=np.full((len(names),2),np.iinfo(np.int64).max);high=np.full((len(names),2),-1)
+        for axis,at in enumerate((y,x)):
+            np.minimum.at(low[:,axis],which,at);np.maximum.at(high[:,axis],which,at)
+        return names.tolist(),low,high
+    boxes={}
+    for names,low,high in in_threads(one,labels):
+        for name,lo,hi in zip(names,low,high):
+            known=boxes.get(int(name))
+            boxes[int(name)]=(lo,hi) if known is None else (np.minimum(known[0],lo),np.maximum(known[1],hi))
+    return {name:boxes[name] for name in sorted(boxes)}
+
+
+def _pattern_fields(sheet,shape,at,full,patterns):
+    """:func:`_patterns` of many outlines at once, stacked in one tall image.
+
+    Each outline has an empty margin, so distances never reach its neighbour.
+    ``full`` is the size of the cell's whole region and ``at`` the outline's
+    corner in it: totals are added up in that layout, which fixes their rounding.
+    """
+    frames,high,wide=shape
+    distance=ndi.distance_transform_edt(np.pad(sheet,1))[1:-1,1:-1]
+    fields=np.empty((frames,len(patterns),high,wide))
+    for number,name in enumerate(patterns):
+        if name=='uniform':field=sheet.astype(float)
+        elif name=='boundary':field=(sheet & ~ndi.binary_erosion(sheet)).astype(float)
+        elif name=='centre':field=np.where(sheet,distance**2,0.)
+        else:field=np.divide(sheet,distance**2,out=np.zeros(sheet.shape),where=distance>0)
+        field=field.reshape(shape)
+        whole=np.zeros((frames,full[0]*full[1]));frame,y,x=np.nonzero(sheet.reshape(shape))
+        whole[frame,(y+at[frame,0])*full[1]+x+at[frame,1]]=field[frame,y,x]
+        total=whole.sum(1);total[total==0]=1
+        fields[:,number]=field/total[:,None,None]
+    return fields
+
+
+def _measure_cell(raw,labels,cell,box,patterns,blurs,order,annulus):
+    """Area, optical responses and light of one identity in every frame."""
+    lo=np.maximum(0,box[0]-20);hi=np.minimum(labels.shape[1:],box[1]+21);full=hi-lo
+    cropped=labels[:,lo[0]:hi[0],lo[1]:hi[1]];mask=cropped==cell;area=mask.sum((1,2)).astype(float)
+    response=np.full((len(order),len(raw)),np.nan)
+    measured=np.full((raw.shape[1],len(raw)),np.nan);summed=np.full_like(measured,np.nan);background=np.full_like(measured,np.nan)
+    present=np.flatnonzero(area);rows=mask.any(2)[present];columns=mask.any(1)[present]
+    first=np.stack([rows.argmax(1),columns.argmax(1)],1)
+    last=np.stack([full[0]-rows[:,::-1].argmax(1),full[1]-columns[:,::-1].argmax(1)],1)
+    # Nothing beyond the widest blur or the ring can change a value that is read.
+    margin=int(np.ceil(max(annulus[1],max(int(4*sigma+.5) for sigma in blurs))))+1
+    reach=int(np.ceil(annulus[1]))
+    for some in range(0,len(present),TOGETHER):
+        frames=present[some:some+TOGETHER];corner=first[some:some+TOGETHER]-margin
+        size=(last-first)[some:some+TOGETHER].max(0)+2*margin;shape=(len(frames),*size)
+        read=slice(margin-reach,int(size[0])-margin+reach);lit=slice(margin,int(size[1])-margin)
+        at=[corner[:,axis,None]+np.arange(size[axis]) for axis in (0,1)]
+        real=((at[0]>=0)&(at[0]<full[0]))[:,:,None]&((at[1]>=0)&(at[1]<full[1]))[:,None,:]
+        seen=cropped[frames[:,None,None],at[0].clip(0,full[0]-1)[:,:,None],at[1].clip(0,full[1]-1)[:,None,:]]
+        inside=(seen==cell)&real;sheet=inside.reshape(-1,size[1])
+        distance=ndi.distance_transform_edt(~sheet).reshape(shape)
+        ring=(distance>=annulus[0])&(distance<=annulus[1])&(seen==0)&real
+        fields=_pattern_fields(sheet,shape,corner,full,patterns)
+        lit_at,near_at=_Listed(inside),_Listed(ring)
+        light=np.empty((len(order),len(lit_at.y)));near=np.empty((len(order),len(near_at.y)))
+        for b,sigma in enumerate(blurs):
+            # The light starts in the outline's own columns and is read in the rows the ring reaches.
+            blurred=np.zeros((*fields.shape[:2],read.stop-read.start,size[1]))
+            blurred[...,lit]=ndi.gaussian_filter1d(fields[...,lit],sigma,axis=2,mode='constant',truncate=4)[:,:,read]
+            blurred=ndi.gaussian_filter1d(blurred,sigma,axis=3,mode='constant',truncate=4)
+            for j,(p,which) in enumerate(order):
+                if which==b:
+                    field=blurred[:,p]
+                    light[j]=field[lit_at.image,lit_at.y-read.start,lit_at.x];near[j]=field[near_at.image,near_at.y-read.start,near_at.x]
+        def recorded(listed):
+            y,x=corner[listed.image].T
+            return raw[frames[listed.image],:,listed.y+y+lo[0],listed.x+x+lo[1]].T
+        some_ring=near_at.counts>0;kept=frames[some_ring];covered=area[kept]
+        response[:,kept]=(lit_at.sums(light)-area[frames]*near_at.medians(near))[:,some_ring]
+        summed[:,kept]=lit_at.sums(recorded(lit_at).astype(float))[:,some_ring]
+        background[:,kept]=near_at.medians(recorded(near_at))[:,some_ring]
+        measured[:,kept]=summed[:,kept]-covered*background[:,kept]
+    return area,response,measured,summed,background
+
+
+class _Listed:
+    """The chosen pixels of a stack of small images, image by image in reading order."""
+
+    def __init__(self,chosen):
+        self.image,self.y,self.x=np.nonzero(chosen)
+        self.counts=np.bincount(self.image,minlength=len(chosen));self.starts=np.cumsum(self.counts)-self.counts
+
+    def sums(self,values):
+        """``values[:, one image].sum(1)`` for every image; each needs a pixel."""
+        # A leading zero makes reduceat add the pixels in the groups that sum() uses.
+        spaced=np.zeros((len(values),values.shape[1]+len(self.counts)))
+        spaced[:,np.arange(values.shape[1])+self.image+1]=values
+        return np.add.reduceat(spaced,self.starts+np.arange(len(self.counts)),axis=1)
+
+    def medians(self,values):
+        """``np.median(values[:, one image], axis=1)`` for every image, NaN where it is empty."""
+        out=np.full((len(values),len(self.counts)),np.nan);some=np.flatnonzero(self.counts)
+        if values.dtype.kind=='b' or values.dtype==np.float16:
+            for k in some:out[:,k]=np.median(values[:,self.starts[k]:self.starts[k]+self.counts[k]],axis=1)
+            return out
+        if not len(some):return out
+        last=np.inf if values.dtype.kind=='f' else np.iinfo(values.dtype).max
+        ranked=np.full((len(values),len(self.counts),self.counts.max()),last,values.dtype)
+        ranked[:,self.image,np.arange(values.shape[1])-self.starts[self.image]]=values
+        missing=np.isnan(ranked).any(2) if values.dtype.kind=='f' else False
+        ranked.sort(axis=2);half=self.counts[some]//2;below=half-(self.counts[some]%2==0)
+        upper,lower=ranked[:,some,half],ranked[:,some,below]
+        if values.dtype.kind!='f':upper,lower=upper.astype(float),lower.astype(float)
+        out[:,some]=np.where(half==below,upper,(lower+upper)/2)
+        if values.dtype.kind=='f':out[missing]=np.nan
+        return out
 
 
 def prepare_recording(raw,detected_outlines,*,patterns=PATTERNS,blur_grid_pixels=BLURS,annulus_pixels=(5,10)):
@@ -53,27 +173,11 @@ def prepare_recording(raw,detected_outlines,*,patterns=PATTERNS,blur_grid_pixels
     if 'uniform' in patterns and 2.5 in blurs:
         first=(patterns.index('uniform'),blurs.index(2.5));order.remove(first);order.insert(0,first)
     candidates=[dict(pattern=patterns[p],blur_pixels=blurs[b]) for p,b in order]
-    ids=sorted(int(v) for v in np.unique(labels) if v>0)
-    if not ids:raise ValueError('No detected cell identities in outlines')
+    boxes=_cell_boxes(labels)
+    if not boxes:raise ValueError('No detected cell identities in outlines')
+    def measured_cell(cell):return _measure_cell(raw,labels,cell,boxes[cell],patterns,blurs,order,annulus_pixels)
     entries=[];responses=[];areas=[];values=[];totals=[];backgrounds=[]
-    for cell in ids:
-        points=np.argwhere(labels==cell);lo=np.maximum(0,points[:,1:].min(0)-20);hi=np.minimum(labels.shape[1:],points[:,1:].max(0)+21)
-        cropped=labels[:,lo[0]:hi[0],lo[1]:hi[1]];mask=cropped==cell;area=mask.sum((1,2)).astype(float)
-        response=np.full((len(order),len(raw)),np.nan)
-        measured=np.full((raw.shape[1],len(raw)),np.nan);summed=np.full_like(measured,np.nan);background=np.full_like(measured,np.nan)
-        for f,outline in enumerate(mask):
-            if not outline.any():continue
-            distance=ndi.distance_transform_edt(~outline)
-            ring=(distance>=annulus_pixels[0])&(distance<=annulus_pixels[1])&(cropped[f]==0)
-            if not ring.any():continue
-            fields=_patterns(outline,patterns)
-            blurred=[ndi.gaussian_filter(fields,(0,sigma,sigma),mode='constant',truncate=4) for sigma in blurs]
-            for j,(p,b) in enumerate(order):
-                field=blurred[b][p];response[j,f]=field[outline].sum()-area[f]*np.median(field[ring])
-            for channel in range(raw.shape[1]):
-                image=raw[f,channel,lo[0]:hi[0],lo[1]:hi[1]]
-                summed[channel,f]=image[outline].astype(float).sum();background[channel,f]=np.median(image[ring])
-                measured[channel,f]=summed[channel,f]-area[f]*background[channel,f]
+    for cell,(area,response,measured,summed,background) in zip(boxes,in_threads(measured_cell,boxes,min(16,os.cpu_count() or 1))):
         for ch in range(raw.shape[1]):
             entries.append(dict(cell=cell,channel=ch,label=f'cell{cell}_ch{ch+1}'))
             values.append(measured[ch]);responses.append(response);areas.append(area)

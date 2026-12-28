@@ -35,6 +35,7 @@ import hashlib
 import json
 import shutil
 import io
+from itertools import zip_longest
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
@@ -114,19 +115,41 @@ def _cell(value: Any) -> str:
         return str(value)
 
 
+def _cells(values: Sequence[Any]) -> list[str]:
+    """:func:`_cell` of a whole column."""
+    kind = getattr(getattr(values, "dtype", None), "kind", None)
+    if kind == "f" and getattr(values, "ndim", 1) == 1:
+        import numpy as np
+
+        numbers = np.asarray(values, dtype=float)
+    else:
+        values = list(values)
+        kinds = set(map(type, values))
+        if kinds == {int}:
+            return list(map(str, values))
+        if kinds != {float}:
+            words = {value: _cell(value) for value in {v for v in values if type(v) is str}}
+            return [words[value] if type(value) is str else _cell(value) for value in values]
+        import numpy as np
+
+        numbers = np.array(values)
+    # Columns that apply to a few rows only are mostly gaps.
+    known = np.flatnonzero(numbers == numbers)
+    if len(known) == len(numbers):
+        return [FLOAT_FORMAT % value for value in numbers.tolist()]
+    out = np.full(len(numbers), "nan", dtype=object)
+    out[known] = [FLOAT_FORMAT % value for value in numbers[known].tolist()]
+    return out.tolist()
+
+
 def table_bytes(table: Mapping[str, Sequence[Any]]) -> bytes:
     """Serialize the exact plotted table once for sidecars and embedded records."""
 
     columns = [str(name) for name in table]
-    data = [list(values) for values in table.values()]
-    height = max((len(column) for column in data), default=0)
     stream = io.StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(columns)
-    for row in range(height):
-        writer.writerow([
-            _cell(column[row]) if row < len(column) else "nan"
-            for column in data])
+    writer.writerows(zip_longest(*(_cells(values) for values in table.values()), fillvalue="nan"))
     return stream.getvalue().encode("utf-8")
 
 

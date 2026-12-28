@@ -187,6 +187,41 @@ def bigger_outline_light(labels, pixels, identity: int, window=None) -> tuple[fl
     return row["expanded_integrated_density"], row["expanded_area_px"], row["background_per_pixel"]
 
 
+def bigger_outline_lights(labels, images, cells) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """:func:`bigger_outline_light` for every cell of a stack, as three columns.
+
+    ``cells`` is the :class:`~.pieces.Pieces` of ``labels``.
+    """
+    from .expanded_outlines import analyse, expand_frames, grown_light
+    from .pieces import Pieces
+    import inspect
+
+    if not cells.size:
+        return (np.empty(0),) * 3
+    margin = inspect.signature(analyse).parameters["margin_px"].default
+    light = grown_light(images, Pieces(expand_frames(labels, margin, None, np.empty_like(labels))))
+    return light["expanded_integrated_density"], light["expanded_area_px"], light["background_per_pixel"]
+
+
+def cell_backgrounds(labels, images, cells) -> np.ndarray:
+    """:func:`cell_background` for every cell of a stack. ``cells`` as above."""
+    from .pieces import ring_pixels
+    import inspect
+
+    options = inspect.signature(ring_background).parameters
+    inner, outer, least = (options[name].default for name in ("inner_px", "outer_px", "min_px"))
+    out = np.empty(cells.size)
+    for chosen, sizes, ring in ring_pixels(cells, np.asarray(labels) == 0, images, inner, outer):
+        ends = np.cumsum(sizes)
+        for index, start, stop in zip(chosen.tolist(), (ends - sizes).tolist(), ends.tolist()):
+            if stop - start >= least:
+                out[index] = np.median(ring[start:stop])
+            else:
+                frame = cells.frame[index]
+                out[index] = cell_background(labels[frame], images[frame], int(cells.label[index]))
+    return out
+
+
 def remove_outline_size(light, area) -> np.ndarray:
     """One cell's light with its straight-line dependence on outline size taken off.
 

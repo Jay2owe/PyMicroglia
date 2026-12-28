@@ -30,6 +30,7 @@ from skimage.measure import regionprops
 
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
+from pymicroglia.measure.pieces import Pieces, in_threads, pieces_of
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
 METHOD_VERSION = "2026-09-21-territory-v1"
@@ -52,16 +53,17 @@ DEFAULTS = {
 }
 
 
-def _union_shape(union: np.ndarray, max_circularity: float) -> dict:
+def _union_shape(union: np.ndarray, max_circularity: float, corner: tuple[int, int] = (0, 0)) -> dict:
     """Form of the eventual footprint, measured the way an outline is.
 
     ``regionprops`` on a single-label mask, so disconnected pieces are one
     region: a cell that was pinched into two blobs still has one territory.
     ``territory_radius_p95_px`` is the 95th percentile of the distance from the
     patch's own centre to its pixels - how far the footprint reaches, without
-    one stray pixel setting the number.
+    one stray pixel setting the number. ``corner`` is where the image given
+    sits in the whole field.
     """
-    coordinates = np.argwhere(union)
+    coordinates = np.argwhere(union) + np.asarray(corner)
     if coordinates.size == 0:
         return {}
     centre = coordinates.mean(axis=0)
@@ -91,6 +93,29 @@ def _union_shape(union: np.ndarray, max_circularity: float) -> dict:
     }
 
 
+def _shared_ground(grounds: list[np.ndarray], size: int) -> list[tuple[tuple[int, int], int]]:
+    """How many positions each pair of lists has in common, for pairs that share any."""
+    if not grounds:
+        return []
+    owner = np.repeat(np.arange(len(grounds)), [len(g) for g in grounds])
+    position = np.concatenate(grounds)
+    several = np.bincount(position, minlength=size)[position] > 1
+    owner, position = owner[several], position[several]
+    order = np.lexsort((owner, position))
+    owner, position = owner[order], position[order]
+    keys, step = [], 1
+    while step < len(owner):
+        same = np.flatnonzero(position[step:] == position[:-step])
+        if not len(same):
+            break
+        keys.append(owner[same] * len(grounds) + owner[same + step])
+        step += 1
+    if not keys:
+        return []
+    key, count = np.unique(np.concatenate(keys), return_counts=True)
+    return [(divmod(int(k), len(grounds)), int(n)) for k, n in zip(key, count)]
+
+
 def _two_sided_permutation_p(null: np.ndarray, observed: float) -> float:
     """Return a plus-one, two-sided empirical permutation p-value."""
     finite = np.asarray(null, dtype=float)
@@ -100,6 +125,33 @@ def _two_sided_permutation_p(null: np.ndarray, observed: float) -> float:
     lower = (1.0 + np.count_nonzero(finite <= observed)) / (finite.size + 1.0)
     upper = (1.0 + np.count_nonzero(finite >= observed)) / (finite.size + 1.0)
     return float(min(1.0, 2.0 * min(lower, upper)))
+
+
+def _covered(footprints: np.ndarray, orders: np.ndarray) -> np.ndarray:
+    """Pixels covered so far after each step, for every order of the footprints."""
+    packed = np.packbits(footprints, axis=1)
+    packed = np.pad(packed, ((0, 0), (0, -packed.shape[1] % 8)))
+    words = np.ascontiguousarray(packed).view(np.uint64)
+    out = np.empty(orders.shape, dtype=np.int64)
+    step = max(1, 4_000_000 // max(1, words.size))
+
+    def work(start):
+        some = slice(start, start + step)
+        running = np.bitwise_or.accumulate(words[orders[some]], axis=1)
+        out[some] = _bits_set(running).sum(axis=2, dtype=np.int64)
+
+    in_threads(work, range(0, len(orders), step))
+    return out
+
+
+def _bits_set(words: np.ndarray) -> np.ndarray:
+    """How many bits are on along the last axis, before summing it."""
+    if hasattr(np, "bitwise_count"):
+        return np.bitwise_count(words)
+    return _BITS_IN_BYTE[words.view(np.uint8)]
+
+
+_BITS_IN_BYTE = np.unpackbits(np.arange(256, dtype=np.uint8)[:, None], axis=1).sum(axis=1)
 
 
 def coverage_order_permutation_test(
@@ -172,21 +224,11 @@ def coverage_order_permutation_test(
         order = np.argsort(
             generator.random((int(shuffles), active_indices.size)), axis=1
         )
-        new_slot_by_original = np.argsort(order, axis=1)
-        null_first_slot = np.full(
-            (int(shuffles), int(union.sum())), active_indices.size, dtype=np.int32
-        )
-        for original_slot, occupied in enumerate(active_masks):
-            if np.any(occupied):
-                null_first_slot[:, occupied] = np.minimum(
-                    null_first_slot[:, occupied],
-                    new_slot_by_original[:, original_slot, None],
-                )
-        null_first_frame = active_indices[null_first_slot]
-        null_curve = np.empty((int(shuffles), n_frames), dtype=float)
-        for replicate in range(int(shuffles)):
-            counts = np.bincount(null_first_frame[replicate], minlength=n_frames)
-            null_curve[replicate] = np.cumsum(counts, dtype=float) / float(union.sum())
+        # Each frame shows what had been covered by its latest active slot.
+        latest = np.searchsorted(active_indices, np.arange(n_frames), side="right") - 1
+        null_curve = np.zeros((int(shuffles), n_frames), dtype=float)
+        null_curve[:, latest >= 0] = _covered(active_masks, order)[:, latest[latest >= 0]]
+        null_curve /= float(union.sum())
 
         observed_auc = float(np.mean(observed_curve))
         null_auc = np.mean(null_curve, axis=1)
@@ -340,93 +382,76 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame | np.ndarray]
 
     labels = context.labels
     shape = labels.shape[1:]
-    any_foreground = labels > 0
-    if bool(params["count_unclaimed_as_visited"]) and context.unclaimed is not None:
-        any_foreground = any_foreground | (context.unclaimed > 0)
-    revisit_count = any_foreground.sum(axis=0).astype(np.uint32)
-    never = (~any_foreground.any(axis=0)).astype(np.uint8)
-
-    first_owner = np.zeros(shape, dtype=np.uint32)
-    owners: dict[int, np.ndarray] = {
-        identity: np.zeros(shape, dtype=bool) for identity in context.identities
-    }
-    frames_by_owner: dict[int, list[int]] = {}
+    height, width = shape
+    visited = np.zeros(shape, dtype=np.int64)
+    count_unclaimed = bool(params["count_unclaimed_as_visited"]) and context.unclaimed is not None
     for frame_index in range(context.n_frames):
-        frame = labels[frame_index]
-        unclaimed = (first_owner == 0) & (frame > 0)
-        first_owner[unclaimed] = frame[unclaimed].astype(np.uint32)
-        for identity in (int(value) for value in np.unique(frame) if value):
-            if identity not in owners:
-                owners[identity] = np.zeros(shape, dtype=bool)
-            owners[identity] |= frame == identity
-            frames_by_owner.setdefault(identity, []).append(frame_index)
-    owner_count = np.zeros(shape, dtype=np.uint16)
-    for occupied in owners.values():
-        owner_count += occupied.astype(np.uint16)
+        foreground = labels[frame_index] > 0
+        if count_unclaimed:
+            foreground |= context.unclaimed[frame_index] > 0
+        visited += foreground
+    revisit_count = visited.astype(np.uint32)
+    never = (visited == 0).astype(np.uint8)
 
+    pieces = pieces_of(context)
+    # The earliest frame is written last, so it is the one that stays.
+    first_owner = np.zeros(shape, dtype=np.uint32)
+    position = pieces.y.astype(np.int64) * width + pieces.x
+    first_owner.reshape(-1)[position[::-1].copy()] = np.repeat(pieces.label, pieces.count)[::-1].copy()
+
+    frame_columns: list[dict] = []
     territory_rows: list[dict] = []
-    frame_rows: list[dict] = []
+    #: Each cell's whole ground, as sorted positions in the flattened field.
     unions: dict[int, np.ndarray] = {}
-    for identity in sorted(owners):
-        occupied_frames = frames_by_owner.get(identity, [])
+    owner_count = np.zeros(shape, dtype=np.uint16)
+    order = np.lexsort((pieces.frame, pieces.label))
+    names, begins = np.unique(pieces.label[order], return_index=True)
+    held = dict(zip(names.tolist(), np.split(order, begins[1:])))
+    for identity in sorted({*context.identities, *held}):
         if identity == 0:
             # Normal input identities exclude background; retain the historical
             # direct-call behaviour when a caller explicitly includes it.
-            occupied_frames = [i for i in range(context.n_frames)
-                               if np.any(labels[i] == 0)]
-        if not occupied_frames:
+            background = Pieces(np.asarray(labels) == 0)
+            source, chosen = background, np.arange(background.size)
+        else:
+            source, chosen = pieces, held.get(identity)
+        if chosen is None or not len(chosen):
             continue
-        # Accumulate one count plane while reading the occupied frames below,
-        # instead of materialising a recording-sized boolean stack per cell.
-        counts = np.zeros(shape, dtype=np.intp)
-        observed = len(occupied_frames)
-        union = owners[identity]
+        occupied_frames = source.frame[chosen]
+        area = source.count[chosen]
+        pixel = source.pixels(chosen)
+        when = np.repeat(np.arange(len(chosen)), area)
+        observed = len(chosen)
 
-        cumulative = np.zeros(shape, dtype=bool)
-        cumulative_counts: list[int] = []
-        centres: list[tuple[float, float]] = []
-        for frame_index in occupied_frames:
-            current = labels[frame_index] == identity
-            counts += current
-            before = cumulative.copy()
-            cumulative |= current
-            cumulative_count = int(cumulative.sum())
-            cumulative_counts.append(cumulative_count)
-            # Where the cell was, frame by frame, kept only to answer whether
-            # it sits in the middle of its patch or at one edge. The median of
-            # these is deliberately not ``motility``'s soma centre: this module
-            # reads pixels and nothing else, and a plain centroid is the centre
-            # of the same outline the territory is built from.
-            centre = ndi.center_of_mass(current)
-            centres.append((float(centre[0]), float(centre[1])))
-            frame_rows.append(
-                {
-                    "identity": identity,
-                    "frame_index": frame_index,
-                    "hours": context.scale.hours(frame_index + context.source_frame_offset),
-                    "cumulative_unique_px": cumulative_count,
-                    "new_px": int(np.count_nonzero(current & ~before)),
-                    "revisit_fraction": (
-                        float(np.count_nonzero(current & before) / current.sum())
-                        if current.any() else np.nan
-                    ),
-                }
-            )
+        # All the cell's pixels on the smallest box that holds its whole ground.
+        top, left = int(source.y0[chosen].min()), int(source.x0[chosen].min())
+        box = (int(source.y1[chosen].max()) - top, int(source.x1[chosen].max()) - left)
+        at = (source.y[pixel] - top).astype(np.int64) * box[1] + source.x[pixel] - left
+        counts = np.bincount(at, minlength=box[0] * box[1])
+        first_seen = np.full(box[0] * box[1], -1)
+        first_seen[at[::-1].copy()] = when[::-1].copy()
+        union = counts > 0
+        new_px = np.bincount(first_seen[union], minlength=observed)
+        cumulative_counts = np.cumsum(new_px)
+        frame_columns.append({
+            "identity": np.full(observed, identity),
+            "frame_index": occupied_frames,
+            "hours": context.scale.hours(occupied_frames + context.source_frame_offset),
+            "cumulative_unique_px": cumulative_counts,
+            "new_px": new_px,
+            "revisit_fraction": (area - new_px) / area,
+        })
 
         core = counts >= max(1, int(np.ceil(core_fraction * observed)))
-        if identity == 0:
-            union = counts > 0
         transient = union & (counts < max(1, transient_fraction * observed))
         fringe = union & ~core & ~transient
         union_px = int(union.sum())
-        half_target = 0.5 * union_px
-        saturation_target = 0.95 * union_px
 
         def first_hour(target: float) -> float:
-            for frame_index, count in zip(occupied_frames, cumulative_counts):
-                if count >= target:
-                    return context.scale.hours(frame_index + context.source_frame_offset)
-            return float("nan")
+            reached = np.flatnonzero(cumulative_counts >= target)
+            if not len(reached):
+                return float("nan")
+            return context.scale.hours(int(occupied_frames[reached[0]]) + context.source_frame_offset)
 
         row = {
             "identity": identity,
@@ -436,53 +461,60 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame | np.ndarray]
             "fringe_px": int(fringe.sum()),
             "transient_px": int(transient.sum()),
             "core_share": float(core.sum() / union_px) if union_px else np.nan,
-            "half_coverage_hours": first_hour(half_target),
-            "saturation_hours": first_hour(saturation_target),
+            "half_coverage_hours": first_hour(0.5 * union_px),
+            "saturation_hours": first_hour(0.95 * union_px),
         }
         if union_px >= int(params["min_union_px_for_shape"]):
             shape_columns = _union_shape(
-                union, float(params["max_plausible_circularity"]))
+                union.reshape(box), float(params["max_plausible_circularity"]), (top, left))
             row.update(shape_columns)
-            typical = np.median(np.asarray(centres, dtype=float), axis=0)
+            # Where the cell was, frame by frame, kept only to answer whether
+            # it sits in the middle of its patch or at one edge. The median of
+            # these is deliberately not ``motility``'s soma centre: this module
+            # reads pixels and nothing else, and a plain centroid is the centre
+            # of the same outline the territory is built from.
+            typical = np.median(np.stack([source.centre_y[chosen], source.centre_x[chosen]], axis=1), axis=0)
             row["territory_centroid_offset_px"] = float(
                 np.hypot(shape_columns["territory_centroid_y"] - typical[0],
                          shape_columns["territory_centroid_x"] - typical[1])
             )
         territory_rows.append(row)
-        unions[identity] = union
+        y, x = np.divmod(np.flatnonzero(union), box[1])
+        unions[identity] = (y + top) * width + x + left
+        if identity:
+            owner_count.reshape(-1)[unions[identity]] += 1
 
-    # Which cells share ground with which. Every pair is tested and only the
-    # ones that touch are written, so the file says who overlaps rather than
-    # asking a reader to filter 3,403 rows down to the 177 that do.
+    # Which cells share ground with which. Only ground with more than one
+    # owner can be shared, so only that is looked at, and only the pairs that
+    # touch are written: the file says who overlaps rather than asking a reader
+    # to filter 3,403 rows down to the 177 that do.
     overlap_rows: list[dict] = []
     shared_px: dict[int, int] = {}
     sharing_cells: dict[int, int] = {}
     ordered = sorted(unions)
-    for position, identity in enumerate(ordered):
-        for other in ordered[position + 1:]:
-            both = int(np.count_nonzero(unions[identity] & unions[other]))
-            if not both:
-                continue
-            overlap_rows.append(
-                {
-                    "identity_a": identity,
-                    "identity_b": other,
-                    "shared_territory_px": both,
-                    "shared_territory_share_a": both / float(unions[identity].sum()),
-                    "shared_territory_share_b": both / float(unions[other].sum()),
-                }
-            )
-            sharing_cells[identity] = sharing_cells.get(identity, 0) + 1
-            sharing_cells[other] = sharing_cells.get(other, 0) + 1
+    together = _shared_ground([unions[identity] for identity in ordered], height * width)
+    for (position, other_position), both in together:
+        identity, other = ordered[position], ordered[other_position]
+        overlap_rows.append(
+            {
+                "identity_a": identity,
+                "identity_b": other,
+                "shared_territory_px": both,
+                "shared_territory_share_a": both / float(len(unions[identity])),
+                "shared_territory_share_b": both / float(len(unions[other])),
+            }
+        )
+        sharing_cells[identity] = sharing_cells.get(identity, 0) + 1
+        sharing_cells[other] = sharing_cells.get(other, 0) + 1
 
     # The per-cell total is the ground shared with *anybody*, not the sum of
     # the pairwise overlaps: a pixel three cells all held would otherwise be
     # counted twice and could push the share above 1. ``owner_count`` above is
     # already how many cells ever held each pixel, so more than one owner is
     # the whole test.
-    contested = owner_count > 1
+    contested = owner_count.reshape(-1) > 1
     for identity in ordered:
-        shared_px[identity] = int(np.count_nonzero(unions[identity] & contested))
+        shared_px[identity] = int(np.count_nonzero(contested[unions[identity]]))
 
     for row in territory_rows:
         identity = row["identity"]
@@ -496,7 +528,9 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame | np.ndarray]
 
     return {
         "territory": pd.DataFrame(territory_rows),
-        "territory_frame": pd.DataFrame(frame_rows),
+        "territory_frame": pd.DataFrame({
+            name: np.concatenate([part[name] for part in frame_columns]) for name in frame_columns[0]
+        } if frame_columns else []),
         "territory_overlap": pd.DataFrame(
             overlap_rows,
             columns=["identity_a", "identity_b", "shared_territory_px",

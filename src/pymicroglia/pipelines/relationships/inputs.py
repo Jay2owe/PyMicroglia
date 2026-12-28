@@ -57,30 +57,28 @@ def match_observations(reference, target, lag_hours, support):
     scale = max(1., float(np.max(np.abs(np.r_[lt, rt, desired]))))
     roundoff = np.finfo(float).eps * scale * 8
     tolerance = 0. if support["matching"] == "exact" else support["matching_tolerance_hours"]
-    proposed, ambiguous = {}, set()
-    for i, value in enumerate(desired):
-        insertion = int(np.searchsorted(rt, value))
-        candidates = [j for j in (insertion - 1, insertion) if 0 <= j < len(rt)]
-        distances = [abs(rt[j] - value) for j in candidates]
-        closest = min(distances)
-        if closest > tolerance + roundoff: continue
-        best = [j for j, distance in zip(candidates, distances) if abs(distance - closest) <= roundoff]
-        if len(best) != 1:
-            ambiguous.add(i)
-        else:
-            proposed[i] = best[0]
-    counts = {}
-    for j in proposed.values(): counts[j] = counts.get(j, 0) + 1
-    ambiguous.update(i for i, j in proposed.items() if counts[j] > 1)
-    records = []
-    for i, j in proposed.items():
-        if i in ambiguous: continue
-        a, b = left.iloc[i], right.iloc[j]
-        records.append({"reference_observation": a.observation_id, "target_observation": b.observation_id,
-            "reference_hours": a.hours, "target_hours": b.hours,
-            "reference_value": a.processed_value, "target_value": b.processed_value,
-            "matching_error_hours": float(b.hours - (a.hours - lag_hours))})
-    return pd.DataFrame(records, columns=MATCH_COLUMNS), {"ambiguous_observations": len(ambiguous)}
+    after = np.searchsorted(rt, desired)
+    before = after - 1
+    to_before = np.where(before >= 0, np.abs(rt[np.maximum(before, 0)] - desired), np.inf)
+    to_after = np.where(after < len(rt), np.abs(rt[np.minimum(after, len(rt) - 1)] - desired), np.inf)
+    closest = np.minimum(to_before, to_after)
+    near = closest <= tolerance + roundoff
+    use_before = to_before - closest <= roundoff
+    tied = near & use_before & (to_after - closest <= roundoff)
+    proposed = near & ~tied
+    chosen = np.where(use_before, before, after)
+    shared = np.bincount(chosen[proposed], minlength=len(rt)) > 1
+    collided = proposed & shared[np.clip(chosen, 0, len(rt) - 1)]
+    rows = np.flatnonzero(proposed & ~collided)
+    partners = chosen[rows]
+    ambiguous = int(np.count_nonzero(tied | collided))
+    if not len(rows):
+        return empty, {"ambiguous_observations": ambiguous}
+    a, b = left.iloc[rows], right.iloc[partners]
+    matched = [a.observation_id, b.observation_id, a.hours, b.hours, a.processed_value, b.processed_value,
+               rt[partners] - (lt[rows] - lag_hours)]
+    return pd.DataFrame({name: np.asarray(values) for name, values in zip(MATCH_COLUMNS, matched)}), {
+        "ambiguous_observations": ambiguous}
 
 
 def paired_support(matches, diagnostics, settings):

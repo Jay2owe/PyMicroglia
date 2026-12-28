@@ -3,17 +3,17 @@ from __future__ import annotations
 
 import numpy as np
 
+from .pieces import in_threads
+
 METHOD_VERSION = "2026-09-28-saved-mask-geometry-v1"
 
 
 def mask_rows(mask: np.ndarray, *, left: int = 0, top: int = 0) -> list[int]:
     """Flatten occupied runs as y, inclusive x start, exclusive x end."""
-    rows: list[int] = []
-    for y, line in enumerate(mask):
-        edges = np.flatnonzero(np.diff(np.pad(line.astype(np.int8), (1, 1))))
-        for x0, x1 in edges.reshape(-1, 2):
-            rows.extend((int(y + top), int(x0 + left), int(x1 + left)))
-    return rows
+    filled = np.pad(np.asarray(mask).astype(bool), ((0, 0), (1, 1)))
+    y, start = np.nonzero(filled[:, 1:] & ~filled[:, :-1])
+    _, stop = np.nonzero(filled[:, :-1] & ~filled[:, 1:])
+    return np.column_stack((y + top, start + left, stop + left)).reshape(-1).tolist()
 
 
 def _corners(points: np.ndarray) -> np.ndarray:
@@ -49,6 +49,65 @@ def observation(yy: np.ndarray, xx: np.ndarray) -> dict:
         contours.append(_corners(xy).tolist())
     return {"centre": centre, "anchor": anchor, "bounds": [left, top, right, bottom],
             "runs": mask_rows(crop, left=left, top=top), "contours": contours}
+
+
+def observations(cells) -> list[dict]:
+    """:func:`observation` of every cell of a movie, in the order of its ``Pieces``."""
+    if not cells.size:
+        return []
+    ends = np.cumsum(cells.count)
+    fresh = np.ones(len(cells.x), bool)
+    fresh[1:] = (cells.x[1:] != cells.x[:-1] + 1) | (cells.y[1:] != cells.y[:-1])
+    fresh[cells.start] = True
+    begin = np.flatnonzero(fresh)
+    last = np.append(begin[1:], len(fresh)) - 1
+    runs = np.column_stack((cells.y[begin], cells.x[begin], cells.x[last] + 1)).reshape(-1).tolist()
+    run_ends = (3 * np.searchsorted(begin, ends)).tolist()
+    centre = np.column_stack((cells.centre_x, cells.centre_y)) + .5
+    contours: list[list] = [[] for _ in range(cells.size)]
+    for owners, paths in in_threads(_sheet_contours, cells.sheets(1)):
+        for owner, path in zip(owners, paths):
+            contours[owner].append(path)
+    return [{"centre": middle, "anchor": anchor, "bounds": bounds, "runs": runs[low:high], "contours": paths}
+            for middle, anchor, bounds, low, high, paths in zip(
+                centre.tolist(), np.floor(centre).astype(np.int64).tolist(),
+                np.column_stack((cells.x0, cells.y0, cells.x1, cells.y1)).tolist(),
+                [0, *run_ends[:-1]], run_ends, contours)]
+
+
+def _sheet_contours(sheet):
+    """Which cell each contour on a sheet belongs to, and its corners.
+
+    Tiles lie one below another, so contours come out cell by cell in the order
+    each cell alone would give.
+    """
+    from skimage.measure import find_contours
+
+    sheet.place()
+    paths = find_contours(sheet.image(), .5, fully_connected="high")
+    count = np.array([len(path) for path in paths])
+    points = np.concatenate(paths)
+    ends = np.cumsum(count)
+    first, last = ends - count, ends - 1
+    tile = np.searchsorted(sheet.first, points[first, 0], side="right") - 1
+    cells = sheet.pieces
+    owner = sheet.chosen[tile]
+    xy = np.column_stack((points[:, 1] + np.repeat(cells.x0[owner], count) - .5,
+                          points[:, 0] + np.repeat(cells.y0[owner] - sheet.first[tile], count) - .5))
+    # A cell inside its empty margin always has closed contours: the last point
+    # repeats the first, so the neighbours of the ends lie across that seam.
+    before, after = np.empty_like(xy), np.empty_like(xy)
+    before[1:], after[:-1] = xy[1:] - xy[:-1], xy[1:] - xy[:-1]
+    before[first] = xy[first] - xy[last - 1]
+    keep = before[:, 0] * after[:, 1] != before[:, 1] * after[:, 0]
+    keep |= np.sum(before * after, axis=1) < 0
+    keep[last] = False
+    kept = np.cumsum(np.add.reduceat(keep, first, dtype=np.int64)).tolist()
+    corners = xy[keep].tolist()
+    paths = [corners[low:high] for low, high in zip([0, *kept[:-1]], kept)]
+    for path in paths:
+        path.append(list(path[0]))
+    return owner.tolist(), paths
 
 
 def crop_size(observations: list[dict | None], *, margin: int = 10) -> int:

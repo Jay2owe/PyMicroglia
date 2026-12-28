@@ -4,6 +4,7 @@ import inspect,json,math
 import numpy as np
 import pandas as pd
 from .. import workbench
+from .._workbench.ahead import ahead
 from ..measure.modules.rhythms import DEFAULTS as RHYTHM_DEFAULTS
 from ..measure.signal import LIGHT_MEASURES, frame_column
 from ..visualisation.labels import describe
@@ -87,24 +88,41 @@ def trace_data(frame: pd.DataFrame, metrics: list[str], identities: list[int], r
                       'total': len(identities) * len(metrics),
                       'completed_cells': completed_cells, 'total_cells': len(identities),
                       'identity': int(identity), 'metric': metric})
-    for cell_index, identity in enumerate(identities):
+    def values_of(cell, metric):
+        """The raw trace, the trace that is fitted, and why filtering failed."""
+        # An average is of single frames, unless a filter or frame mean was asked for.
+        averaging = sampling is not None and sampling['method'] == 'average' and filtering is None and preprocessing is None
+        column = frame_column(metric, cell) if averaging else metric
+        raw = pd.to_numeric(cell[column], errors='coerce').to_numpy(float)
+        if filtering is not None:
+            return raw, *_filtered(cell.hours.to_numpy(float), raw, filtering)
+        if preprocessing is not None:
+            return raw, frame_mean(raw, cell.frame_index.to_numpy(int), preprocessing['mean_frames']), ''
+        if metric == 'integrated_density' and not averaging:
+            return raw, three_frame_mean(raw, cell.frame_index.to_numpy(int)), ''
+        return raw, raw.copy(), ''
+
+    def plain_fits():
+        """Every fit the cells below will ask for, when it needs no answer from another."""
+        methods = [resolved['method']]
+        if not fft_component_test and resolved['significance_method'] != workbench.DRIFT_TEST:
+            methods.append(resolved['significance_method'])
+        for identity in identities:
+            cell = frame.loc[frame.identity.eq(identity)].sort_values('frame_index', kind='stable')
+            hours = cell.hours.to_numpy(float)
+            for metric in metrics:
+                filtered = values_of(cell, metric)[1]
+                usable = np.isfinite(hours) & np.isfinite(filtered)
+                if usable.sum() >= resolved['min_observations']:
+                    for method in dict.fromkeys(methods):
+                        yield 'estimate_one', (hours[usable], filtered[usable], params, method), {}
+
+    def one_cell(cell_index, identity):
         cell = frame.loc[frame.identity.eq(identity)].sort_values('frame_index', kind='stable')
         for metric_index, metric in enumerate(metrics):
             report('fitting', identity, metric, cell_index)
             hours = cell.hours.to_numpy(float)
-            # An average is of single frames, unless a filter or frame mean was asked for.
-            averaging = sampling is not None and sampling['method'] == 'average' and filtering is None and preprocessing is None
-            column = frame_column(metric, cell) if averaging else metric
-            raw = pd.to_numeric(cell[column], errors='coerce').to_numpy(float)
-            filter_error = ''
-            if filtering is not None:
-                filtered, filter_error = _filtered(hours, raw, filtering)
-            elif preprocessing is not None:
-                filtered = frame_mean(raw, cell.frame_index.to_numpy(int), preprocessing['mean_frames'])
-            else:
-                filtered = (three_frame_mean(raw, cell.frame_index.to_numpy(int))
-                            if metric == 'integrated_density' and not averaging
-                            else raw.copy())
+            raw, filtered, filter_error = values_of(cell, metric)
             usable = np.isfinite(hours) & np.isfinite(filtered)
             frames, chosen, whole = cell.frame_index.to_numpy(int), None, None
             if sampling is not None:
@@ -222,6 +240,11 @@ def trace_data(frame: pd.DataFrame, metrics: list[str], identities: list[int], r
             tests.append(entry)
             report('testing', identity, metric,
                    cell_index + int(metric_index == len(metrics) - 1))
+    # Someone watching progress is shown each fit as it is done.
+    together = period_testing and not ready and progress is None and len(identities) * len(metrics) > 1
+    with ahead(plain_fits() if together else ()):
+        for cell_index, identity in enumerate(identities):
+            one_cell(cell_index, identity)
     evidence = pd.DataFrame(tests)
     if _adjust:
         if period_testing and resolved['significance_method'] == workbench.DRIFT_TEST:

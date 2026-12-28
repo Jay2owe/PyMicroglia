@@ -17,10 +17,10 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy import ndimage as ndi
 
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
+from pymicroglia.measure.pieces import pieces_of
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
 METHOD_VERSION = "2026-09-21-motility-v1"
@@ -66,15 +66,13 @@ def _mean_squared_displacement(
     of both quantities: alpha near 1 is random-walk-like, below 1 grows more
     slowly, and above 1 grows more quickly.
     """
-    lookup = {int(f): coords[i] for i, f in enumerate(frames)}
-    lags, values, pairs = [], [], []
     span = int(frames.max() - frames.min())
+    place = np.full(span + 1, -1)
+    place[frames - frames.min()] = np.arange(len(frames))
+    lags, values, pairs = [], [], []
     for lag in range(1, min(max_lag, span) + 1):
-        squared = [
-            float(np.sum((lookup[f + lag] - lookup[f]) ** 2))
-            for f in lookup
-            if f + lag in lookup
-        ]
+        both = np.flatnonzero((place[lag:] >= 0) & (place[:-lag] >= 0))
+        squared = np.sum((coords[place[both + lag]] - coords[place[both]]) ** 2, axis=1)
         if len(squared) >= 3:
             lags.append(lag)
             values.append(float(np.mean(squared)))
@@ -169,31 +167,23 @@ WRITES = (
 def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     params = {**DEFAULTS, **context.module_params("motility")}
     scale = context.scale
-    rows: list[dict] = []
-
-    for frame_index in range(context.n_frames):
-        labels = context.labels[frame_index]
-        raw = context.raw[frame_index].astype(np.float64) if context.raw is not None else None
-        present = [int(v) for v in np.unique(labels) if v]
-        if not present:
-            continue
-        centroids = ndi.center_of_mass(labels > 0, labels, present)
-        weighted = (
-            ndi.center_of_mass(raw, labels, present) if raw is not None else [(np.nan, np.nan)] * len(present)
-        )
-        for identity, centre, wcentre in zip(present, centroids, weighted):
-            rows.append(
-                {
-                    "identity": identity,
-                    "frame_index": frame_index,
-                    "centroid_y": float(centre[0]),
-                    "centroid_x": float(centre[1]),
-                    "soma_y": float(wcentre[0]),
-                    "soma_x": float(wcentre[1]),
-                }
-            )
-
-    cell_frame = pd.DataFrame(rows).sort_values(["identity", "frame_index"]).reset_index(drop=True)
+    pieces = pieces_of(context)
+    soma_y = soma_x = np.full(pieces.size, np.nan)
+    if context.raw is not None and pieces.size:
+        values = pieces.values(context.raw)
+        owner = np.repeat(np.arange(pieces.size), pieces.count)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            total = np.bincount(owner, weights=values)
+            soma_y = np.bincount(owner, weights=values * pieces.y) / total
+            soma_x = np.bincount(owner, weights=values * pieces.x) / total
+    cell_frame = pd.DataFrame({
+        "identity": pieces.label,
+        "frame_index": pieces.frame,
+        "centroid_y": pieces.centre_y,
+        "centroid_x": pieces.centre_x,
+        "soma_y": soma_y,
+        "soma_x": soma_x,
+    }).sort_values(["identity", "frame_index"]).reset_index(drop=True)
 
     track_rows: list[dict] = []
     step_columns: list[pd.DataFrame] = []

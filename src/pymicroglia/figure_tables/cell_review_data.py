@@ -11,7 +11,8 @@ from PIL import Image
 import tifffile
 
 from ..measure.cell_signal import analyse as cell_signal
-from .cell_review_geometry import crop_size, observation
+from ..measure.mask_geometry import crop_size, observations
+from ..measure.pieces import Pieces, frames_at_once, identities_in, in_threads
 
 METHOD_VERSION = "2026-09-28-saved-cell-review-v1"
 
@@ -101,24 +102,16 @@ def prepare(raw, labels, *, title=None, source_frame_offset=0,
         raise ValueError("raw and label stacks must not be empty")
     if label_stack.min() < 0 or int(label_stack.max()) > 2 ** 53 - 1:
         raise ValueError("labels must be non-negative integers representable in the browser")
-    ids = [int(value) for value in np.unique(label_stack) if value > 0]
+    ids = identities_in(label_stack)
     frames, height, width = raw_stack.shape
     cells = {str(identity): {"id": identity, "observations": [None] * frames,
                             "signal_raw": np.full(frames, np.nan),
                             "area": np.full(frames, np.nan)} for identity in ids}
-    for label_index, labelled in enumerate(label_stack):
-        frame = label_index + offset
-        yy, xx = np.nonzero(labelled)
-        if not len(yy):
-            continue
-        values = labelled[yy, xx]
-        order = np.argsort(values, kind="stable")
-        yy, xx, values = yy[order], xx[order], values[order]
-        starts = np.r_[0, np.flatnonzero(values[1:] != values[:-1]) + 1]
-        stops = np.r_[starts[1:], len(values)]
-        for start, stop in zip(starts, stops):
-            cell = cells[str(int(values[start]))]
-            cell["observations"][frame] = observation(yy[start:stop], xx[start:stop])
+    step = frames_at_once((height, width))
+    for low_frame in range(0, len(label_stack), step):
+        pieces = Pieces(label_stack[low_frame:low_frame + step])
+        for identity, frame, item in zip(pieces.label.tolist(), pieces.frame.tolist(), observations(pieces)):
+            cells[str(identity)]["observations"][frame + low_frame + offset] = item
     measured = cell_signal(raw_stack, label_stack, source_frame_offset=offset, frame_interval_h=cadence)
     for identity, rows in measured.groupby("identity", sort=False):
         cell = cells[str(int(identity))]
@@ -137,7 +130,7 @@ def prepare(raw, labels, *, title=None, source_frame_offset=0,
                         "filter": None, "resampling": "nearest", "show_motion_trails": False},
             "sources": {"raw": str(raw_path), "labels": str(label_path)},
             "source_sha256": {"raw": sha256(raw_path), "labels": sha256(label_path)},
-            "frames": [_png(frame, low, high, display_lut) for frame in raw_stack]}
+            "frames": in_threads(lambda frame: _png(frame, low, high, display_lut), raw_stack)}
 
 
 def measurement_rows(payload: dict):

@@ -125,6 +125,18 @@ def decoy_masks(area: int, free, shape, *, count: int = NDECOY,
     """
     import numpy as np
 
+    for radius, cy, cx, disc in _decoy_places(
+            area, free, shape, count=count, rng=rng, avoid=avoid,
+            edge_px=edge_px, tries=tries):
+        mask = np.zeros(tuple(shape), bool)
+        mask[cy - radius:cy + radius + 1, cx - radius:cx + radius + 1] = disc
+        yield radius, mask
+
+
+def _decoy_places(area: int, free, shape, *, count, rng, avoid, edge_px, tries):
+    """Where :func:`decoy_masks` puts each disc: ``(radius, row, column, disc)``."""
+    import numpy as np
+
     free = np.asarray(free, bool)
     if not free.any():
         raise OffTissueDecoys(
@@ -151,12 +163,49 @@ def decoy_masks(area: int, free, shape, *, count: int = NDECOY,
         if not (radius + edge_px < cy < height - radius - edge_px
                 and radius + edge_px < cx < width - radius - edge_px):
             continue
-        mask = np.zeros((height, width), bool)
-        mask[cy - radius:cy + radius + 1, cx - radius:cx + radius + 1] = disc
-        if avoid is not None and (mask & avoid).any():
+        if avoid is not None and (avoid[cy - radius:cy + radius + 1,
+                                        cx - radius:cx + radius + 1] & disc).any():
             continue
         produced += 1
-        yield radius, mask
+        yield radius, cy, cx, disc
+
+
+def _decoy_rings(places, occupied, shape):
+    """Flat ``(disc, ring)`` pixel numbers for each placed disc.
+
+    The same ring :func:`tracing.ring_of` draws, cut from one template because
+    every disc of a radius grows to the same shape. A disc whose ring is too
+    small to measure against is left out.
+    """
+    import numpy as np
+    from scipy import ndimage
+
+    height, width = shape
+    pad = _tracing.RING_WIDE + 2
+    square = np.ones((3, 3), bool)
+    grown = None
+    out = []
+    for radius, cy, cx, disc in places:
+        if grown is None:
+            template = np.pad(disc, pad)
+            inner, near, wide = (ndimage.binary_dilation(template, square, iterations=reach)
+                                 for reach in (_tracing.RING_IN, _tracing.RING_OUT, _tracing.RING_WIDE))
+            rings = (near & ~inner, wide & ~inner)
+            grown = radius + pad
+        y0, y1 = max(0, cy - grown), min(height, cy + grown + 1)
+        x0, x1 = max(0, cx - grown), min(width, cx + grown + 1)
+        part = (slice(y0 - cy + grown, y1 - cy + grown), slice(x0 - cx + grown, x1 - cx + grown))
+        clear = ~occupied[y0:y1, x0:x1]
+        for ring in rings:
+            ys, xs = np.nonzero(ring[part] & clear)
+            if len(ys) >= _tracing.RING_MIN:
+                break
+        else:
+            continue
+        dy, dx = np.nonzero(disc)
+        out.append(((dy + cy - radius) * width + dx + cx - radius,
+                    (ys + y0) * width + xs + x0))
+    return out
 
 
 def decoy_test(series, channel: int, labels, tissue, times_h, *,
@@ -204,16 +253,18 @@ def decoy_test(series, channel: int, labels, tissue, times_h, *,
     free = free_tissue(labels, tissue)
     length = _tracing.window_length(baseline_h, times_h)
     if planes is None:
-        planes = [np.asarray(series.frame(t, channel), np.float32)
+        planes = [np.array(series.frame(t, channel))
                   for t in range(series.shape[0])]
 
-    def measure(mask):
+    def place(mask):
         ring = _tracing.ring_of(
             mask, avoid_rings if occupied is not None else present & ~mask,
             shape)
         if ring.sum() < _tracing.RING_MIN:
             return None
-        _, processed = _tracing.trace_of(planes, mask, ring)
+        return np.flatnonzero(mask), np.flatnonzero(ring)
+
+    def judge(processed):
         counts, baseline = _tracing.amplitude(processed, length)
         edge = length // 2
         relative = None
@@ -233,11 +284,12 @@ def decoy_test(series, channel: int, labels, tissue, times_h, *,
         stream = np.random.default_rng(seed + radius) if rng is None else rng
         counts: list[float] = []
         relatives: list[float] = []
-        for _, mask in decoy_masks(area, free, shape, count=count, rng=stream,
-                                   avoid=present):
-            value = measure(mask)
-            if value is None:
-                continue
+        placed = _decoy_places(area, free, shape, count=count, rng=stream,
+                               avoid=present, edge_px=DECOY_EDGE_PX,
+                               tries=DECOY_TRIES)
+        for _, processed in _tracing.traces_of(
+                planes, _decoy_rings(placed, avoid_rings, shape)):
+            value = judge(processed)
             counts.append(value["counts"])
             if value["dff"] is not None:
                 relatives.append(value["dff"])
@@ -255,11 +307,12 @@ def decoy_test(series, channel: int, labels, tissue, times_h, *,
          "_mask": labels == index}
         for index in range(1, int(labels.max()) + 1)]
 
-    for entry in entries:
-        mask = entry.get("_mask")
-        if mask is None:
-            mask = labels == int(entry["label"])
-        value = measure(mask)
+    drawn = [place(labels == int(entry["label"]) if entry.get("_mask") is None
+                   else entry["_mask"]) for entry in entries]
+    traced = iter(_tracing.traces_of(planes, [spot for spot in drawn
+                                              if spot is not None]))
+    for entry, spot in zip(entries, drawn):
+        value = None if spot is None else judge(next(traced)[1])
         if value is None:
             records.append({**{k: v for k, v in entry.items()
                                if not k.startswith("_")},

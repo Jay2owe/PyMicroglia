@@ -161,22 +161,25 @@ def _changes(cell_summary: "pd.DataFrame", windows: list[WindowSpec]) -> "pd.Dat
         shared = here.index.intersection(there.index)
         if not len(shared):
             continue
-        for column, metric, statistic in columns:
-            value = here.loc[shared, column].to_numpy(dtype=float)
-            base = there.loc[shared, column].to_numpy(dtype=float)
-            ratio = np.divide(value, base, out=np.full_like(value, np.nan),
-                              where=base != 0)
-            rows.append(pd.DataFrame({
-                "identity": shared,
-                "window": window.name,
-                "baseline_window": window.baseline,
-                "metric": metric,
-                "statistic": statistic,
-                "value": value,
-                "baseline_value": base,
-                "change": value - base,
-                "ratio": ratio,
-            }))
+        if not columns:
+            continue
+        # One statistic after another, every shared cell under each.
+        names = [column for column, _, _ in columns]
+        value = here.loc[shared, names].to_numpy(dtype=float).ravel(order="F")
+        base = there.loc[shared, names].to_numpy(dtype=float).ravel(order="F")
+        ratio = np.divide(value, base, out=np.full_like(value, np.nan),
+                          where=base != 0)
+        rows.append(pd.DataFrame({
+            "identity": np.tile(shared.to_numpy(), len(columns)),
+            "window": window.name,
+            "baseline_window": window.baseline,
+            "metric": np.repeat(np.array([c[1] for c in columns], dtype=object), len(shared)),
+            "statistic": np.repeat(np.array([c[2] for c in columns], dtype=object), len(shared)),
+            "value": value,
+            "baseline_value": base,
+            "change": value - base,
+            "ratio": ratio,
+        }))
     if not rows:
         return pd.DataFrame(columns=_CHANGE_COLUMNS)
     changes = pd.concat(rows, ignore_index=True)
@@ -189,6 +192,14 @@ def windowed_summaries(
     context: "MeasurementContext",
     windows: list[WindowSpec],
 ) -> dict[str, "pd.DataFrame"]:
+    """:func:`_windowed_summaries`, finding each frame's cells once for all windows."""
+    from .pieces import shared
+
+    with shared(context):
+        return _windowed_summaries(cell_frame, context, windows)
+
+
+def _windowed_summaries(cell_frame, context, windows):
     """The existing roll-ups, once per window, stacked with a ``window`` column.
 
     The roll-ups are called with an empty table dictionary on purpose: a

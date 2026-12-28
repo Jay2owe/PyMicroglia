@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pandas as pd
 from .. import workbench
+from .._workbench.ahead import ahead
 from ..measure.modules.rhythms import DEFAULTS as RHYTHM_DEFAULTS
 from ..pipelines.audit.evaluator import safe_estimate
 from .radial import _selected_identities
@@ -47,6 +48,7 @@ def analyse_traces(cell_frame: pd.DataFrame, *, identities: list[int], metrics: 
     component_rows: list[dict[str, Any]] = []
     spectrum_rows: list[dict[str, Any]] = []
     evidence_cache: dict[str, dict[str, Any]] = {}
+    inputs = []
     for identity in identities:
         selected = cell_frame.loc[cell_frame['identity'].eq(identity)].sort_values('hours', kind='mergesort')
         for metric in metrics:
@@ -58,8 +60,6 @@ def analyse_traces(cell_frame: pd.DataFrame, *, identities: list[int], metrics: 
             trace_id = f'{identity}|{metric}'
             if not len(hours):
                 continue
-            for hour, value in zip(hours, raw):
-                trace_rows.append({'trace_id': trace_id, 'identity': identity, 'metric': metric, 'display_panel': 'raw_reference', 'hours': hour, 'raw_value': value, 'analysis_input_value': value, 'baseline_value': np.nan, 'plotted_value': value, 'fitted_value': np.nan, 'preprocessor': 'raw_reference', 'median_window_points': median_window_points, 'detrend': 'raw_reference', 'estimator': 'raw_reference', 'fit_kind': 'none'})
             filtered_inputs = {}
             filter_results = {}
             for key, recipe in recipes.items():
@@ -69,6 +69,19 @@ def analyse_traces(cell_frame: pd.DataFrame, *, identities: list[int], metrics: 
                     filtered = workbench.filter_rhythm_trace(hours, raw, recipe)
                     filtered_inputs[key] = np.asarray(filtered['values'], float)
                     filter_results[key] = filtered
+            inputs.append((identity, metric, trace_id, hours, raw, filtered_inputs, filter_results))
+    fits = []
+    for *_, hours, raw, filtered_inputs, filter_results in inputs:
+        for detrend in detrends:
+            for values in filtered_inputs.values():
+                if np.isfinite(values).sum() >= min_observations:
+                    fits.append(('estimate_trace', (hours, values, params), {'methods': estimators, 'detrend': detrend}))
+                    if fallback_significance_method not in estimators:
+                        fits.append(('estimate_one', (hours, values, params, fallback_significance_method), {'detrend': detrend}))
+    with ahead(fits):
+        for identity, metric, trace_id, hours, raw, filtered_inputs, filter_results in inputs:
+            for hour, value in zip(hours, raw):
+                trace_rows.append({'trace_id': trace_id, 'identity': identity, 'metric': metric, 'display_panel': 'raw_reference', 'hours': hour, 'raw_value': value, 'analysis_input_value': value, 'baseline_value': np.nan, 'plotted_value': value, 'fitted_value': np.nan, 'preprocessor': 'raw_reference', 'median_window_points': median_window_points, 'detrend': 'raw_reference', 'estimator': 'raw_reference', 'fit_kind': 'none'})
             span = float(hours.max() - hours.min()) if len(hours) > 1 else 0.0
             for detrend in detrends:
                 for preprocessor, analysis_input in filtered_inputs.items():

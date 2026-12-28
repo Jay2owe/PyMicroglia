@@ -89,6 +89,8 @@ def evaluate_candidate(candidate, cases) -> Evaluation:
     or family membership. Reading or drawing these outputs does not call this function.
     """
     import pymicroglia.workbench as circadian
+    from pymicroglia._workbench.ahead import ahead
+    from pymicroglia._workbench.estimates import grouped_fits
 
     cases = tuple(cases)
     if len({case["case_id"] for case in cases}) != len(cases):
@@ -96,11 +98,12 @@ def evaluate_candidate(candidate, cases) -> Evaluation:
     family_rows = _families(candidate, cases)
     family_for = {key: family["family_id"] for family in family_rows for key in family["members"]}
     params, options = candidate.rhythm_params.as_dict(), candidate.analysis_options
-    results, traces = [], []
+    settings = dict(params=params, method=options["fit_method"],
+        significance_method=options["significance_method"], detrend=options["detrend"],
+        detrend_window_hours=options["detrend_window_hours"],
+        min_observations=options["min_observations"], capture_details=True)
+    processed, fits = [], []
     for case in cases:
-        base = {name: case[name] for name in KEYS}
-        base.update(candidate_id=candidate.candidate_id, family_id=family_for[case["case_id"]],
-                    metadata=case["metadata"])
         hours, raw = np.asarray(case["hours"], float), np.asarray(case["values"], float)
         if hours.ndim != 1 or hours.shape != raw.shape:
             raise ValueError("Every case requires matching one-dimensional hours and values")
@@ -111,37 +114,43 @@ def evaluate_candidate(candidate, cases) -> Evaluation:
             filtered = np.asarray(processing["values"], float)
         except (ValueError, RuntimeError, circadian.cw.WorkbenchError) as error:
             failure = str(error)
-        row = {name: None for name in RESULT_COLUMNS}
-        row.update(base, preprocessing_status="failed" if failure else "ok", preprocessing_reason=failure,
-                   input_observations=int(np.isfinite(raw).sum()), observations=int(np.isfinite(filtered).sum()),
-                   test_status="not_tested", estimate_status="not_tested", reason=failure or "no_observations",
-                   estimate_reason=failure, period_available=False, period_underdetermined=True,
-                   estimate_result={}, significance_result={}, components=[])
+        frame = pd.DataFrame({"case": 0, "hours": hours, "value": filtered})
         if not failure and len(hours):
-            evaluated = circadian.estimate_grouped_rhythms(
-                pd.DataFrame({"case": 0, "hours": hours, "value": filtered}),
-                group_columns=["case"], value_column="value", params=params,
-                method=options["fit_method"], significance_method=options["significance_method"],
-                detrend=options["detrend"], detrend_window_hours=options["detrend_window_hours"],
-                min_observations=options["min_observations"], min_cycles=options["min_cycles"],
-                correction="none", capture_details=True).iloc[0].to_dict()
-            for field in ("case", "metric", "q_value", "significant", "rhythm_status", "family_tests"):
-                evaluated.pop(field, None)
-            row.update(evaluated)
-        estimate = row["estimate_result"]
-        processing_source = estimate
-        if not estimate.get("display_processed_trace") and row["significance_result"].get("display_processed_trace"):
-            processing_source = row["significance_result"]
-        diagnostic = processing_source.get("display_processed_trace")
-        traces.append({**{name: case[name] for name in KEYS}, "candidate_id": candidate.candidate_id,
-            "hours": hours.tolist(), "raw": case["values"], "filtered": filtered.tolist(),
-            "filter_result": processing, "processed_trace": diagnostic,
-            "processing_provenance": processing_source.get("display_processing_run_record"),
-            "processing_reason": processing_source.get("display_processing_reason", failure or "No diagnostic available"),
-            "processing_source_method": processing_source.get("method") if diagnostic else None,
-            "native_series": estimate.get("native_series", {}), "native_result": estimate.get("native_result", {}),
-            "waveform_status": "native-series" if estimate.get("native_series") else "unavailable"})
-        results.append(row)
+            fits += grouped_fits(frame, group_columns=["case"], value_column="value", **settings)
+        processed.append((case, hours, raw, processing, failure, filtered, frame))
+    results, traces = [], []
+    with ahead(fits):
+        for case, hours, raw, processing, failure, filtered, frame in processed:
+            base = {name: case[name] for name in KEYS}
+            base.update(candidate_id=candidate.candidate_id, family_id=family_for[case["case_id"]],
+                        metadata=case["metadata"])
+            row = {name: None for name in RESULT_COLUMNS}
+            row.update(base, preprocessing_status="failed" if failure else "ok", preprocessing_reason=failure,
+                       input_observations=int(np.isfinite(raw).sum()), observations=int(np.isfinite(filtered).sum()),
+                       test_status="not_tested", estimate_status="not_tested", reason=failure or "no_observations",
+                       estimate_reason=failure, period_available=False, period_underdetermined=True,
+                       estimate_result={}, significance_result={}, components=[])
+            if not failure and len(hours):
+                evaluated = circadian.estimate_grouped_rhythms(
+                    frame, group_columns=["case"], value_column="value", **settings,
+                    min_cycles=options["min_cycles"], correction="none").iloc[0].to_dict()
+                for field in ("case", "metric", "q_value", "significant", "rhythm_status", "family_tests"):
+                    evaluated.pop(field, None)
+                row.update(evaluated)
+            estimate = row["estimate_result"]
+            processing_source = estimate
+            if not estimate.get("display_processed_trace") and row["significance_result"].get("display_processed_trace"):
+                processing_source = row["significance_result"]
+            diagnostic = processing_source.get("display_processed_trace")
+            traces.append({**{name: case[name] for name in KEYS}, "candidate_id": candidate.candidate_id,
+                "hours": hours.tolist(), "raw": case["values"], "filtered": filtered.tolist(),
+                "filter_result": processing, "processed_trace": diagnostic,
+                "processing_provenance": processing_source.get("display_processing_run_record"),
+                "processing_reason": processing_source.get("display_processing_reason", failure or "No diagnostic available"),
+                "processing_source_method": processing_source.get("method") if diagnostic else None,
+                "native_series": estimate.get("native_series", {}), "native_result": estimate.get("native_result", {}),
+                "waveform_status": "native-series" if estimate.get("native_series") else "unavailable"})
+            results.append(row)
     frame = pd.DataFrame(results) if results else pd.DataFrame(columns=RESULT_COLUMNS)
     for family in family_rows:
         indices = frame.index[frame.family_id.eq(family["family_id"])]

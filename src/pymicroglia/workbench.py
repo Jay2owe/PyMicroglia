@@ -169,14 +169,16 @@ def analysis_session():
 
     Workbench's nested calls inherit one software identity. Check that identity
     again at the boundary so source edits during a run cannot be attached as
-    if they were produced by one unchanged environment.
+    if they were produced by one unchanged environment. Long batches of fits
+    inside the session share one set of helper processes.
     """
     existing = _ANALYSIS_CAPTURE.get()
     if existing is not None:
         # The owning outer sweep performs the fresh environment verification.
         yield existing
         return
-    with cw.run_records.capture_inputs() as capture:
+    from .pipelines._page_workers import helpers
+    with cw.run_records.capture_inputs() as capture, helpers(pages=False):
         token = _ANALYSIS_CAPTURE.set(capture)
         try:
             yield capture

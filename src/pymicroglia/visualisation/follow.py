@@ -2,6 +2,7 @@
 import textwrap
 import numpy as np
 from . import panels
+from ._moving_parts import MovingParts, eight_bit
 
 
 def render_frames(frames, *, field_view, window_px, options):
@@ -19,7 +20,7 @@ def render_frames(frames, *, field_view, window_px, options):
     pixels = np.zeros((window_px,window_px)) if anchored else np.zeros((window_px,window_px,3),np.uint8)
     picture = ax.imshow(pixels,cmap=colormap(options['cell_lut']) if anchored else None,
                         vmin=0,vmax=1,interpolation='nearest')
-    blank = np.zeros((window_px,window_px,4))
+    blank = np.zeros((window_px,window_px,4),np.uint8)
     other = ax.imshow(blank.copy(),interpolation='nearest')
     own = ax.imshow(blank.copy(),interpolation='nearest')
     ax.set_axis_off()
@@ -34,14 +35,15 @@ def render_frames(frames, *, field_view, window_px, options):
         inset.add_patch(marker)
         inset.set_xticks([])
         inset.set_yticks([])
+    parts = MovingParts(figure, [picture,other,own,title,caption,*([marker] if marker is not None else [])])
     try:
         for frame in frames:
             picture.set_data(frame['picture'] if anchored else paint(frame['picture'],options['cell_lut']))
             pixels = blank.copy()
-            pixels[frame['other']] = to_rgba(panels.colour('muted'),.55)
+            pixels[frame['other']] = eight_bit(np.array(to_rgba(panels.colour('muted'),.55)))
             other.set_data(pixels)
             pixels = blank.copy()
-            pixels[frame['own']] = to_rgba(panels.colour('cyan'))
+            pixels[frame['own']] = eight_bit(np.array(to_rgba(panels.colour('cyan'))))
             own.set_data(pixels)
             title.set_text(frame['heading'])
             caption.set_text(textwrap.fill(frame['caption'],46))
@@ -49,8 +51,7 @@ def render_frames(frames, *, field_view, window_px, options):
             if marker is not None:
                 centre = frame['centre']
                 marker.set_xy((centre[1]-window_px//2,centre[0]-window_px//2))
-            figure.canvas.draw()
-            yield np.asarray(figure.canvas.buffer_rgba())[...,:3].copy()
+            yield parts.picture()
     finally:
         figure.clear()
 

@@ -569,6 +569,12 @@
         this.drawClock();this.drawBarcode();this.drawMap();
       }catch(error){if(data!==this.data||request!==this.phaseRequest)return;this.phaseCache.delete(metric);data.results.rhythms.message=error.message;this.drawClock();}
     }
+    // A single selection loads at once; moving quickly through frames waits until it settles.
+    scheduleContacts(){
+      clearTimeout(this.contactDebounce);if(!this.previewContacts)return;
+      const now=performance.now(),settled=now-(this.contactScheduled??-Infinity)>250;this.contactScheduled=now;
+      this.contactDebounce=setTimeout(()=>this.loadContacts(),settled?0:250);
+    }
     async loadContacts(){
       if(!this.data||!this.previewContacts||this.contactBusy===this.data)return;
       const data=this.data,frame=this.state.frame;this.contactBusy=data;
@@ -731,7 +737,7 @@
         if(!current()||!row)return;this.frameData=row.payload;this.imageMeta=row.payload;this.image=row.image;this.fieldSize=[row.payload.width,row.payload.height];this.imageError='';
         this.drawImage();this.drawChange();this.drawCellCards();this.scheduleSecondary();
       }catch(error){if(current()&&error.name!=='AbortError'){this.imageError=error.message;this.drawImage();}}
-      finally{if(current()){this.mediaBusy=false;this.scheduleSecondary();clearTimeout(this.contactDebounce);if(this.previewContacts)this.contactDebounce=setTimeout(()=>this.loadContacts(),250);this.loadOverview();this.loadCellDetails();this.peerMediaController?.abort();this.peerMediaController=new AbortController();this.requestPeers(true);for(const [peer,cache] of this.peerRows)if(!cache.has(frame))this.requestPeerFrame(peer,frame,this.peerEpoch);this.queueImages(frame);}}
+      finally{if(current()){this.mediaBusy=false;this.scheduleSecondary();this.scheduleContacts();this.loadOverview();this.loadCellDetails();this.peerMediaController?.abort();this.peerMediaController=new AbortController();this.requestPeers(true);for(const [peer,cache] of this.peerRows)if(!cache.has(frame))this.requestPeerFrame(peer,frame,this.peerEpoch);this.queueImages(frame);}}
     }
     selected(){return this.exact?.cell||this.data?.cells.find(c=>c.identity===this.state.identity);}
     vector(cell,prefix,exact=false,view=prefix){const key=C.metricKey(this.comparisons.value(prefix+"-metric",view),this.comparisons.value(prefix+"-aggregation",view),this.data),indices=exact?this.exact.sample_indices:this.data.sample_indices;return C.smooth(cell?.values[key]||indices.map(()=>null),indices,+(this.comparisons.element(prefix+"-smoothing",view)?.value||1));}

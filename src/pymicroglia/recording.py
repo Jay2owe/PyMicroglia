@@ -30,6 +30,7 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
+import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -343,6 +344,34 @@ def _tier_a_entries() -> dict[str, dict[str, Any]]:
         return {}
 
 
+def _entries_of(index: bytes) -> dict[str, dict[str, Any]]:
+    """What :func:`_tier_a_entries` would have returned for these index bytes."""
+    try:
+        from . import store
+
+        data = json.loads(index.decode("utf-8")) if index else {}
+        if not isinstance(data, dict) or data.get("version") != store.manifest.VERSION:
+            return {}
+        return dict(data.get("artefacts") or {})
+    except Exception:
+        return {}
+
+
+def _index_bytes() -> bytes | None:
+    """The tier-A index exactly as it is on disk, or ``None`` when that is not
+    the whole of it: rows an open batch has queued are not in the file yet."""
+    try:
+        from . import store
+
+        queued = getattr(store.manifest, "_queued", None)
+        if queued is None or queued() is not None:
+            return None
+        target = store.manifest.path()
+        return target.read_bytes() if target.exists() else b""
+    except Exception:
+        return None
+
+
 def _tier_b_entries() -> dict[str, dict[str, Any]]:
     """Every materialised pixel array the local cache holds, by stage/digest."""
     try:
@@ -390,17 +419,24 @@ class ArtefactWatch:
         self._before_a: dict[str, str] = {}
         self._before_b: set[str] = set()
         self._before_mtime: dict[str, float] = {}
+        self._index: bytes | None = None
 
     def arm(self) -> "ArtefactWatch":
-        entries = _tier_a_entries()
+        # The index holds every artefact ever written. Without a results folder
+        # to watch it is only worth parsing if the run turns out to change it.
+        self._index = None if self.roots else _index_bytes()
+        if self._index is None:
+            self._note(_tier_a_entries())
+        self._before_b = set(_tier_b_entries())
+        return self
+
+    def _note(self, entries: Mapping[str, Mapping[str, Any]]) -> None:
         self._before_a = {slot: str(entry.get("indexed") or "")
                           for slot, entry in entries.items()}
         self._before_mtime = {slot: mtime for slot, mtime in
                               ((slot, self._mtime_of(entry))
                                for slot, entry in entries.items())
                               if mtime is not None}
-        self._before_b = set(_tier_b_entries())
-        return self
 
     __enter__ = arm
 
@@ -446,7 +482,12 @@ class ArtefactWatch:
     def disarm(self) -> "ArtefactWatch":
         """Diff both indexes. Runs whether or not the analysis raised."""
         decision_stage = _decision_stage()
-        fresh = [entry for slot, entry in _tier_a_entries().items()
+        entries: Mapping[str, Any] = {}
+        if self._index is None or _index_bytes() != self._index:
+            entries = _tier_a_entries()
+            if self._index is not None:
+                self._note(_entries_of(self._index))
+        fresh = [entry for slot, entry in entries.items()
                  if self._before_a.get(slot) != str(entry.get("indexed") or "")
                  or self._rewritten(slot, entry)]
         fresh.sort(key=lambda entry: (str(entry.get("created") or ""),
@@ -465,6 +506,7 @@ class ArtefactWatch:
         self.artefacts += [_tier_b_row(entry) for entry in gained]
         self._before_a, self._before_b = {}, set()
         self._before_mtime = {}
+        self._index = None
         return self
 
     def __exit__(self, *exc_info: Any) -> bool:

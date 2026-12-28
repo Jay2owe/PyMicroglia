@@ -41,7 +41,8 @@ def implementation_version():
 
 
 def _members(frame):
-    return frame[KEYS].sort_values(KEYS).to_dict('records')
+    rows = sorted(zip(*(frame[name].tolist() for name in KEYS)))
+    return [dict(zip(KEYS, row)) for row in rows]
 
 
 def cell_metrics(tables):

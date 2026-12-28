@@ -9,6 +9,7 @@ continuity, not membrane-point motion.
 """
 from __future__ import annotations
 
+from ..measure.pieces import in_threads, ragged
 from ..measure.signal import DEFAULT_REPORTER_METRIC
 from colorsys import hsv_to_rgb
 from dataclasses import asdict, dataclass, fields, replace
@@ -79,9 +80,12 @@ def display_stack(raw, preset="cd68", **changes):
     if recipe["filter"] == "gaussian_background":
         from scipy.ndimage import gaussian_filter
         shown = np.empty(raw.shape, dtype=np.float64)
-        for i, frame in enumerate(raw):
-            smooth = gaussian_filter(frame.astype(float), recipe["gaussian_sigma_px"], mode="reflect")
+
+        def clean(i):
+            smooth = gaussian_filter(raw[i].astype(float), recipe["gaussian_sigma_px"], mode="reflect")
             shown[i] = np.maximum(smooth - gaussian_filter(smooth, recipe["background_sigma_px"]), 0)
+
+        in_threads(clean, range(len(raw)))
     elif recipe["filter"] == "a104":
         from auto_organotypic import display
         shown = display.display_process(raw.astype(np.float32) * recipe["counts_gain"])
@@ -132,15 +136,17 @@ def _surface(polygons, polygon_colours, s):
     """One single-alpha raster per cell and interval: overlapping facets never darken."""
     from PIL import Image, ImageDraw
     from scipy.ndimage import gaussian_filter
-    vertices = np.asarray(polygons)
+    vertices = np.concatenate(polygons)
     low_xy, high_xy = np.floor(vertices.min(axis=(0, 1))) - 2, np.ceil(vertices.max(axis=(0, 1))) + 2
     scale = 2
     size = tuple(np.maximum(2, ((high_xy - low_xy) * scale).astype(int)))
     surface, coverage = Image.new("RGB", size, 0), Image.new("L", size, 0)
     paint, cover = ImageDraw.Draw(surface), ImageDraw.Draw(coverage)
-    for polygon, colour in zip(polygons, polygon_colours):
-        xy = [tuple(v) for v in (np.asarray(polygon) - low_xy) * scale]
-        paint.polygon(xy, fill=tuple(np.rint(np.asarray(colour) * 255).astype(int)))
+    corners = ((vertices - low_xy) * scale).reshape(len(vertices), -1).tolist()
+    inks = [tuple(ink) for ink in np.rint(np.asarray(polygon_colours, dtype=float) * 255).astype(int).tolist()]
+    each = len(vertices) // len(inks)
+    for index, xy in enumerate(corners):
+        paint.polygon(xy, fill=inks[index // each])
         cover.polygon(xy, fill=255)
     weight = np.asarray(coverage, dtype=float) / 255
     rgb = np.asarray(surface, dtype=float) / 255
@@ -151,6 +157,40 @@ def _surface(polygons, polygon_colours, s):
                            where=smooth_weight[..., None] > 1e-8)
     alpha = gaussian_filter(weight, .5) * s.surface_opacity
     return np.dstack([np.clip(smooth_rgb, 0, 1), alpha]), (low_xy[0], high_xy[0], low_xy[1], high_xy[1])
+
+
+def _long_table(rows):
+    """``pd.DataFrame`` of the rows, where a row holding arrays stands for one row per value."""
+    height = np.array([next((len(v) for v in row.values() if isinstance(v, np.ndarray)), 1) for row in rows])
+    ends = np.cumsum(height)
+    starts, total = ends - height, int(height.sum())
+    found = {}
+    for index, row in enumerate(rows):
+        for name, value in row.items():
+            found.setdefault(name, ([], []))
+            found[name][0].append(index)
+            found[name][1].append(value)
+    columns = {}
+    for name, (where, values) in found.items():
+        where = np.array(where)
+        single = not any(isinstance(value, np.ndarray) for value in values)
+        examples = {type(value): value for value in values}.values()
+        kinds = {np.asarray(value).dtype.kind for value in examples}
+        whole = int(height[where].sum()) == total
+        if kinds <= {"i", "u", "f"}:
+            typed = np.int64 if whole and "f" not in kinds else np.float64
+        else:
+            typed = object
+        column = np.empty(total, typed) if whole else np.full(total, np.nan, typed)
+        at = ragged(starts[where], height[where])
+        if single:
+            repeated = np.empty(len(values), typed)
+            repeated[:] = values
+            column[at] = np.repeat(repeated, height[where])
+        else:
+            column[at] = np.concatenate([np.atleast_1d(value) for value in values])
+        columns[name] = column if typed is not object else pd.Series(column, dtype=object).infer_objects()
+    return pd.DataFrame(columns)
 
 
 def analyse(labels, display, *, display_range, frame_hours, measurements, style="line",
@@ -235,9 +275,8 @@ def analyse(labels, display, *, display_range, frame_hours, measurements, style=
                     boundary = _boundary(local, 1, (0, y1-y0, 0, x1-x0), s.perimeter_samples,
                                          None if previous is None else previous - [x0, y0]) + [x0, y0]
                 boundaries[ident][k] = boundary
-                rows.extend(dict(kind="perimeter_sample", identity=ident, source_frame_index=native,
-                    hours=clock[native], vertex=v, x_px=float(p[0]), y_px=float(p[1]))
-                    for v, p in enumerate(boundaries[ident][k]))
+                rows.append(dict(kind="perimeter_sample", identity=ident, source_frame_index=native,
+                    hours=clock[native], vertex=np.arange(len(boundary)), x_px=boundary[:, 0], y_px=boundary[:, 1]))
             paths[ident].append((cx, cy, clock[native], float(len(xx)), light))
             rows.append(dict(kind="centroid", identity=ident, source_frame_index=native, hours=clock[native],
                 x_px=cx, y_px=cy, area_px=float(len(xx)), light=light, mask_present=available))
@@ -275,8 +314,8 @@ def analyse(labels, display, *, display_range, frame_hours, measurements, style=
                 px, py = project(x, y, clock[f])
                 outlines.append(dict(identity=ident, points=np.column_stack([px, py]), colour=colours.get(ident, (.65,) * 3),
                                      zorder=layer + .1))
-                rows.extend(dict(kind="outline", identity=ident, source_frame_index=f, hours=clock[f], component=component,
-                    vertex=v, x_px=float(a), y_px=float(b)) for v, (a, b) in enumerate(zip(x, y)))
+                rows.append(dict(kind="outline", identity=ident, source_frame_index=f, hours=clock[f], component=component,
+                    vertex=np.arange(len(x)), x_px=x, y_px=y))
         rows.append(dict(kind="source_frame", source_frame_index=f, hours=clock[f], image_width=native_w,
             image_height=native_h, display_low=display_range[0], display_high=display_range[1],
             background_opacity=s.plane_background_opacity))
@@ -317,10 +356,8 @@ def analyse(labels, display, *, display_range, frame_hours, measurements, style=
             if perimeter:
                 a = np.column_stack(project(*boundaries[ident][k - 1].T, points[k - 1, 2]))
                 b = np.column_stack(project(*boundaries[ident][k].T, points[k, 2]))
-                for v in range(len(a)):
-                    nxt = (v + 1) % len(a)
-                    group[0].append([a[v], a[nxt], b[nxt], b[v]])
-                    group[1].append((colour, 0.))
+                group[0].append(np.stack([a, np.roll(a, -1, axis=0), np.roll(b, -1, axis=0), b], axis=1))
+                group[1].append((colour, 0.))
             else:
                 group[0].append([[x[k - 1], y[k - 1]], [x[k], y[k]]])
                 group[1].append((colour, linewidth))
@@ -330,11 +367,12 @@ def analyse(labels, display, *, display_range, frame_hours, measurements, style=
     tracks, surfaces = [], []
     for key, (shapes, styles) in groups.items():
         if perimeter:
-            rgba, extent = _surface(shapes, [c for c, _ in styles], s)
-            surfaces.append(dict(rgba=rgba, extent=extent, zorder=key[0]))
+            surfaces.append((key[0], shapes, [c for c, _ in styles]))
         else:
             tracks.append(dict(segments=shapes, colours=[c for c, _ in styles], widths=[w for _, w in styles],
                                zorder=key[0]))
+    painted = in_threads(lambda one: _surface(one[1], one[2], s), surfaces)
+    surfaces = [dict(rgba=rgba, extent=extent, zorder=one[0]) for one, (rgba, extent) in zip(surfaces, painted)]
     base_y = float(plot_time(clock[frames[-1]]) * time_scale - s.depth * height)
     top = float(plot_time(clock[frames[0]]) * time_scale)
     duration = float(plot_time(clock[frames[-1]]) - plot_time(clock[frames[0]]))
@@ -354,7 +392,7 @@ def analyse(labels, display, *, display_range, frame_hours, measurements, style=
                dict(xy=(time_x + 12, (time_top + time_bottom) / 2), text="Time", rotation=270.)],
         title=title,  # the figure action supplies its own title and footnote
         time_label_size=s.time_label_size, axis_label_size=s.axis_label_size, outline_width_pt=s.outline_width_pt)
-    table = pd.DataFrame(rows)
+    table = _long_table(rows)
     table["display_hours"] = table["hours"] - origin
     checks = dict(method_version=METHOD_VERSION, style=style, identities=chosen, source_frames=frames,
         snapshot_label_hours=[float(clock[f] - origin) for f in frames], centroid_points=int(sum(len(p) for p in present)),

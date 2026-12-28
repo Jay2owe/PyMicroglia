@@ -252,3 +252,18 @@ def test_changed_unavailable_reason_still_invalidates_outcome_aware_report(tmp_p
     changed = run_pipeline(recipe, registry, **args)
     assert not first.successful and (not changed.successful) and (calls == ['No observations', 'Required method unavailable'])
     assert changed.results['report'].outcome.scientific_id != first.results['report'].outcome.scientific_id
+
+def test_a_finished_run_asked_for_again_starts_no_helpers(tmp_path, monkeypatch):
+    from pymicroglia.pipelines import _page_workers
+    started = []
+    monkeypatch.setattr(_page_workers, 'warm', lambda: started.append(True))
+    chain = PipelineRecipe('part-available', 1, (StepSpec('members', 'saved'), StepSpec('timing', 'unavailable')))
+    producers = {'saved': Producer(lambda context: StepResult(context.step.name, context.scientific_id, 'completed', 'Saved')),
+                 'unavailable': Producer(unavailable_producer)}
+
+    def run():
+        result = run_pipeline(chain, producers, request=Settings(), scientific_settings={}, output=tmp_path / 'pipeline')
+        return [saved.outcome.status for saved in result.results.values()]
+    assert run() == ['completed', 'unavailable'] and started
+    started.clear()
+    assert run() == ['reused', 'unavailable'] and not started

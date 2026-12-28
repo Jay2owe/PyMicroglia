@@ -2,6 +2,7 @@
 import numpy as np
 from matplotlib.colors import to_rgba
 from . import panels
+from ._moving_parts import MovingParts, eight_bit
 from .panels.cell_cards import cards, reporter_lut, outline_overlay
 from ..figure_tables.cell_cards import frame_plan
 from auto_organotypic.render.luts import paint
@@ -20,15 +21,19 @@ def render_frames(analysis, *, frame_width_px=1280, show_mean=False, reporter="g
     drawn = cards(figure, {"cards": first, "table": analysis["table"]},
                   show_mean=show_mean, reporter=reporter, comparison=comparison)
     heading = figure.suptitle("Native source frame 1")
+    rows_per_card = 4 if show_mean else 3
+    pictures = drawn.axes[:len(first) * rows_per_card:rows_per_card]
+    traces = [axis for index, axis in enumerate(drawn.axes[:len(first) * rows_per_card]) if index % rows_per_card]
+    parts = MovingParts(figure, [heading, *(part for axis in pictures for part in (*axis.images[:2], axis.title)),
+                                 *(axis.lines[-1] for axis in traces)])
     try:
         for frame in range(len(analysis["raw"])):
             prepared = first if frame == 0 else frame_plan(analysis, frame)
-            rows_per_card = 4 if show_mean else 3
             for index, card in enumerate(prepared):
                 axes = drawn.axes[index * rows_per_card:index * rows_per_card + rows_per_card]
                 image, *traces = axes
                 image.images[0].set_data(paint(card["image"], reporter_lut(reporter)))
-                image.images[1].set_data(outline_overlay(card))
+                image.images[1].set_data(eight_bit(outline_overlay(card)))
                 image.set_title(f"Cell {card['identity']}" + (" · mask absent" if not card["mask_present"] else ""))
                 for axis in traces:
                     axis.lines[-1].set_xdata([card["hours"], card["hours"]])
@@ -37,8 +42,7 @@ def render_frames(analysis, *, frame_width_px=1280, show_mean=False, reporter="g
             heading.set_text(f"{analysis['title_prefix']} · {title}" if analysis.get('title_prefix') else title)
             if show_mean:
                 heading.set_text(f"Frame {frame + 1} | {hours:g} h | lighter = raw; darker = 3-frame mean")
-            figure.canvas.draw()
-            yield np.asarray(figure.canvas.buffer_rgba())[..., :3].copy()
+            yield parts.picture()
     finally:
         plt.close(figure)
 

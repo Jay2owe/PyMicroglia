@@ -44,6 +44,16 @@ def _read(path: Path) -> np.ndarray:
     return tifffile.imread(path)
 
 
+def _identities(labels: np.ndarray) -> list[int]:
+    """Every label the stack uses, lowest first, without sorting all its pixels."""
+    if labels.dtype not in (np.uint8, np.uint16):
+        return sorted(int(v) for v in np.unique(labels) if v)
+    used = np.zeros(int(np.iinfo(labels.dtype).max) + 1, dtype=bool)
+    for frame in labels:
+        used[frame[frame > 0]] = True
+    return np.flatnonzero(used).tolist()
+
+
 def _align_to_labels(stack: np.ndarray, n_label_frames: int, offset: int, what: str) -> np.ndarray:
     """Trim a source-space stack so index ``i`` matches label frame ``i``."""
     if stack.shape[0] == n_label_frames and offset == 0:
@@ -688,7 +698,7 @@ def load_movie(config: MeasureConfig, movie: MovieSpec) -> tuple[MeasurementCont
             f"object set {spec.name!r}", movie.stem)
         objects[spec.name] = stack
 
-    identities = sorted(int(v) for v in np.unique(labels) if v)
+    identities = _identities(labels)
 
     side: dict[str, pd.DataFrame] = {}
     taken: set[str] = set()

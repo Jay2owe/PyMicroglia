@@ -67,3 +67,31 @@ def test_native_components_preserve_each_measurement_and_its_phase():
     assert events[-1]['completed_cells'] == 2
     assert list(zip(parallel[1].identity, parallel[1].metric)) == [
         (19, 'area_px'), (19, 'signal_mean'), (26, 'area_px'), (26, 'signal_mean')]
+
+
+@pytest.mark.parametrize('significance', ['lomb', 'jtk'])
+def test_a_grid_works_out_its_fits_together_and_asks_for_no_others(monkeypatch, significance):
+    from pymicroglia._workbench import ahead as shared
+    resolved = workbench.resolve_analysis_options(DEFAULTS, {
+        **workbench.CIRCADIAN_ANALYSIS_OPTION_DEFAULTS,
+        'fit_method': 'lomb', 'significance_method': significance,
+        'period_min_hours': 2, 'period_max_hours': 8,
+        'min_observations': 6, 'multiple_testing': 'bh'}.get)
+    hours = np.arange(32.) / 2
+    frame = pd.concat([pd.DataFrame({'identity': identity, 'frame_index': np.arange(32), 'hours': hours,
+                                     'integrated_density': 100 + np.sin(hours * identity)})
+                       for identity in (3, 5, 9)], ignore_index=True)
+    frame.loc[frame.identity.eq(5) & frame.frame_index.ge(4), 'integrated_density'] = np.nan
+    fit, calls = shared._functions['estimate_one'], []
+    monkeypatch.setitem(shared._functions, 'estimate_one',
+                        (lambda *a, **k: calls.append(1) or fit[0](*a, **k), fit[1]))
+    monkeypatch.setenv('PYMICROGLIA_PAGE_WORKERS', '1')
+    asked = dict(frame=frame, metrics=['integrated_density'], identities=[3, 5, 9], resolved=resolved,
+                 view='detrended', normalization='none', normalization_config={})
+    with workbench.analysis_session():
+        together = trace_data(**asked)
+        assert len(calls) == 2 * len({'lomb', significance})     # cell 5 has too few values to fit
+        assert not shared._finished
+        one_by_one = trace_data(**asked, progress=lambda event: None)
+    for left, right in zip(together, one_by_one):
+        pd.testing.assert_frame_equal(left, right, check_exact=True)

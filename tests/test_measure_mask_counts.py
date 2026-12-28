@@ -79,10 +79,38 @@ def test_territory_explicit_background_and_empty_movie():
     assert surveillance.measure(ctx)['surveillance'].empty
 
 
+def contacts_by_square_dilation(ctx, dilations, unclaimed, minimum):
+    """Every pair in every frame, by growing each whole mask with a filled square."""
+    from scipy import ndimage as ndi
+    columns = ['identity_a', 'identity_b', 'frame_index', 'hours', 'dilation_px', 'shared_boundary_px',
+               'centroid_distance', 'overlap_px', 'boundary_share_a', 'boundary_share_b']
+    rows = []
+    for index, plane in enumerate(ctx.labels):
+        masks = {int(one): plane == one for one in np.unique(plane) if one}
+        if unclaimed:
+            masks[0] = ctx.unclaimed[index] > 0
+        rims = {one: mask & ~ndi.binary_erosion(mask, structure=np.ones((3, 3), bool)) for one, mask in masks.items()}
+        centres = {one: np.array(ndi.center_of_mass(mask)) for one, mask in masks.items()}
+        for dilation in dilations:
+            square = np.ones((2 * dilation + 1,) * 2, bool)
+            grown = {one: ndi.binary_dilation(mask, structure=square) for one, mask in masks.items()}
+            for a in sorted(masks):
+                for b in sorted(masks):
+                    if a >= b or not ((grown[a] & masks[b]).any() or (grown[b] & masks[a]).any()):
+                        continue
+                    near_a, near_b = int((rims[a] & grown[b]).sum()), int((rims[b] & grown[a]).sum())
+                    if max(near_a, near_b) < minimum:
+                        continue
+                    rows.append((a, b, index, ctx.scale.hours(index), int(dilation), max(near_a, near_b),
+                                 ctx.scale.length(float(np.linalg.norm(centres[a] - centres[b]))),
+                                 int((masks[a] & masks[b]).sum()), near_a / rims[a].sum(), near_b / rims[b].sum()))
+    return pd.DataFrame(rows, columns=columns)
+
+
 @pytest.mark.parametrize('dilations', [1, 2, [1, 2, 5, 17]])
 @pytest.mark.parametrize('unclaimed', [False, True])
 @pytest.mark.parametrize('minimum', [0, 1, 5])
-def test_contacts_match_original_square_dilation_at_edges_and_holes(monkeypatch, dilations, unclaimed, minimum):
+def test_contacts_match_original_square_dilation_at_edges_and_holes(dilations, unclaimed, minimum):
     labels = np.zeros((4, 13, 17), dtype=np.uint16)
     labels[:, :4, :5] = 1
     labels[:, 2, 2] = 0
@@ -95,16 +123,16 @@ def test_contacts_match_original_square_dilation_at_edges_and_holes(monkeypatch,
     ctx = context(labels, unclaimed=loose, params={'contacts':{
         'dilation_px':dilations, 'include_unclaimed':unclaimed, 'min_shared_boundary_px':minimum}})
     actual = contacts.measure(ctx)
-    calls = []
-    def original_dilation(mask, *, size, mode, cval):
-        assert mode == 'constant' and cval == 0
-        calls.append(size)
-        return contacts.ndi.binary_dilation(mask, structure=np.ones((size,size),dtype=bool))
-    monkeypatch.setattr(contacts.ndi,'maximum_filter',original_dilation)
-    expected = contacts.measure(ctx)
-    assert calls
-    for key in actual:
-        pd.testing.assert_frame_equal(actual[key],expected[key],check_exact=True)
+    expected = contacts_by_square_dilation(ctx, np.atleast_1d(dilations), unclaimed, minimum)
+    frame = actual['contacts_frame']
+    assert len(expected) or minimum == 5
+    pd.testing.assert_frame_equal(frame[expected.columns], expected, check_exact=True, check_dtype=False)
+    assert not frame['handoff_coincident'].any()
+    pairs = expected.groupby(['identity_a', 'identity_b', 'dilation_px'])
+    summary = pd.DataFrame({'frames_in_contact': pairs['frame_index'].nunique(), 'first_hour': pairs['hours'].min(),
+                            'last_hour': pairs['hours'].max(), 'mean_shared_boundary_px': pairs['shared_boundary_px'].mean(),
+                            'overlap_px': pairs['overlap_px'].sum()}).reset_index()
+    pd.testing.assert_frame_equal(actual['contacts'][summary.columns], summary, check_exact=True, check_dtype=False)
 
 
 @pytest.mark.parametrize('inner,outer', [(0,0),(0,1),(2,5),(4,12),(5,2)])

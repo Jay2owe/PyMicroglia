@@ -38,6 +38,8 @@ def create_app(*, auto_url: str | None = None, motion_url: str | None = None,
         parsed = urlparse(motion_url)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
             raise ValueError("Motion service must use a loopback HTTP address")
+    # The page's first request needs the figure catalogue; load it while the window opens.
+    threading.Thread(target=load_map, daemon=True, name="pymicroglia-catalogue").start()
     app = FastAPI(title="PyMicroglia Workbench", docs_url=None, redoc_url=None)
     manager = jobs or JobManager()
     artifacts = ArtifactIndex()

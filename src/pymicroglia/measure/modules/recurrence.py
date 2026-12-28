@@ -42,10 +42,10 @@ import pandas as pd
 from scipy.spatial.distance import cdist
 
 from pymicroglia import workbench
-from pymicroglia.measure.modules.rhythms import _surrogate
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.defaults import MICROGLIA_STATE_METRICS
 from pymicroglia.measure.declare import Column, Output, derived
+from pymicroglia.measure.noise import state_copies
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
 METHOD_VERSION = "2026-12-22-recurrence-workbench-defaults"
@@ -81,6 +81,15 @@ def _parameters(context: MeasurementContext) -> dict:
     return {**params, **workbench.detrend_settings(params)}
 
 
+def _rates(matrix: np.ndarray, maximum: int) -> np.ndarray:
+    """The recurrent fraction of each diagonal, one frame apart to ``maximum``."""
+    size = len(matrix)
+    # One step along a diagonal is ``size + 1`` steps through the flat matrix.
+    counts = [np.count_nonzero(matrix.ravel()[lag:(size - lag) * size:size + 1])
+              for lag in range(1, maximum + 1)]
+    return np.asarray(counts, dtype=float) / (size - np.arange(1, maximum + 1))
+
+
 def recurrence_runs(matrix: np.ndarray) -> tuple[float, float]:
     """Fraction of recurrent points in diagonal and vertical runs of at least two.
 
@@ -97,27 +106,16 @@ def recurrence_runs(matrix: np.ndarray) -> tuple[float, float]:
     total = int(values.sum())
     if not total:
         return 0.0, 0.0
+    # A point sits in a run of two or more when the next or the previous point
+    # along that line is recurrent too.
     diagonal = np.zeros_like(values)
+    pairs = values[1:, 1:] & values[:-1, :-1]
+    diagonal[1:, 1:] |= pairs
+    diagonal[:-1, :-1] |= pairs
     vertical = np.zeros_like(values)
-    for offset in range(-len(values) + 1, len(values)):
-        line = np.diagonal(values, offset=offset)
-        padded = np.r_[False, line, False]
-        starts = np.flatnonzero(np.diff(padded.astype(int)) == 1)
-        ends = np.flatnonzero(np.diff(padded.astype(int)) == -1)
-        for start, end in zip(starts, ends):
-            if end - start >= 2:
-                indices = np.arange(start, end)
-                if offset >= 0:
-                    diagonal[indices, indices + offset] = True
-                else:
-                    diagonal[indices - offset, indices] = True
-    for column in range(values.shape[1]):
-        padded = np.r_[False, values[:, column], False]
-        starts = np.flatnonzero(np.diff(padded.astype(int)) == 1)
-        ends = np.flatnonzero(np.diff(padded.astype(int)) == -1)
-        for start, end in zip(starts, ends):
-            if end - start >= 2:
-                vertical[start:end, column] = True
+    pairs = values[1:] & values[:-1]
+    vertical[1:] |= pairs
+    vertical[:-1] |= pairs
     return float((diagonal & values).sum() / total), float((vertical & values).sum() / total)
 
 
@@ -261,24 +259,18 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
         recurrence = distances <= cutoff
         np.fill_diagonal(recurrence, False)
         maximum = min(max_lag_frames, len(group) - 1)
-        observed = np.asarray(
-            [np.mean(np.diagonal(recurrence, offset=lag)) for lag in range(1, maximum + 1)]
-        )
+        observed = _rates(recurrence, maximum)
 
         # Seeded from the identity as well as the run, so a cell's noise band is
         # the same number whether it is measured alone or among eighty others.
         generator = np.random.default_rng([seed, int(identity)])
         null_rates = np.empty((surrogates, maximum), dtype=float)
         null_quantified = np.empty((surrogates, 2), dtype=float)
-        for replicate in range(surrogates):
-            surrogate = np.column_stack(
-                [_surrogate(values[:, column], params["null_model"], generator)
-                 for column in range(values.shape[1])]
-            )
+        copies = state_copies(values, params["null_model"], surrogates, generator)
+        for replicate, surrogate in enumerate(copies):
             null_matrix = cdist(surrogate, surrogate) <= cutoff
             np.fill_diagonal(null_matrix, False)
-            null_rates[replicate] = [np.mean(np.diagonal(null_matrix, offset=lag))
-                                     for lag in range(1, maximum + 1)]
+            null_rates[replicate] = _rates(null_matrix, maximum)
             null_quantified[replicate] = recurrence_runs(null_matrix)
         low, high = np.percentile(null_rates, [2.5, 97.5], axis=0)
 

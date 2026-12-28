@@ -22,10 +22,10 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy import ndimage as ndi
 
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
+from pymicroglia.measure.pieces import Pieces, in_threads, pieces_of, ring_pixels
 from pymicroglia.measure.signal import add_light_measures, ring_background
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
@@ -74,6 +74,33 @@ WRITES = (
 )
 
 
+def _backgrounds(context: MeasurementContext, pieces: Pieces, inner: int, outer: int,
+                 minimum: int) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`~pymicroglia.measure.signal.ring_background` of every cell in its own window."""
+    level, count = np.empty(pieces.size), np.empty(pieces.size, dtype=np.int64)
+    empty = context.labels == 0
+    if context.unclaimed is not None:
+        empty &= ~(context.unclaimed > 0)
+    done = np.zeros(pieces.size, dtype=bool)
+    if inner >= 0 and outer >= 0:
+        for chosen, sizes, ring in ring_pixels(pieces, empty, context.raw, inner, outer):
+            ends = np.cumsum(sizes)
+            enough = sizes >= max(minimum, 1)
+            for index, low, high in zip(chosen[enough].tolist(), (ends - sizes)[enough].tolist(),
+                                        ends[enough].tolist()):
+                level[index] = np.median(ring[low:high])
+            count[chosen], done[chosen] = sizes, enough
+    pad = outer + 2
+    for index in np.flatnonzero(~done):
+        window = (pieces.frame[index],
+                  slice(max(int(pieces.y0[index]) - pad, 0), int(pieces.y1[index]) + pad),
+                  slice(max(int(pieces.x0[index]) - pad, 0), int(pieces.x1[index]) + pad))
+        level[index], count[index] = ring_background(
+            context.labels[window] == pieces.label[index], context.raw[window].astype(np.float64),
+            ~empty[window], inner_px=inner, outer_px=outer, min_px=minimum)
+    return level, count
+
+
 @measurement(
     name="intensity",
     description="Reporter signal inside each outline with a local background ring",
@@ -86,85 +113,72 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     params = {**DEFAULTS, **context.module_params("intensity")}
     inner_radius = int(params["background_ring_inner_px"])
     outer_radius = int(params["background_ring_outer_px"])
-    pad = int(params["background_ring_outer_px"]) + 2
-    rows: list[dict] = []
+    minimum = int(params["min_background_px"])
+    multiplier = float(params["bright_threshold_multiplier"])
+    pieces = pieces_of(context)
+    if not pieces.size:
+        # What an empty list of rows always did here: there is no table to sort.
+        raise KeyError("identity")
 
-    for frame_index in range(context.n_frames):
-        labels = context.labels[frame_index]
-        raw = context.raw[frame_index].astype(np.float64)
-        occupied = labels > 0
-        if context.unclaimed is not None:
-            occupied = occupied | (context.unclaimed[frame_index] > 0)
+    background, background_px = _backgrounds(context, pieces, inner_radius, outer_radius, minimum)
+    values = pieces.values(context.raw)
+    names = ("signal_mean", "signal_median", "signal_std", "signal_p10", "signal_p90", "signal_max",
+             "integrated_density", "corrected_mean", "corrected_integrated_density",
+             "bright_fraction_over_background", "punctate_fraction")
+    found = {name: np.empty(pieces.size) for name in names}
+    punctate_px = np.empty(pieces.size, dtype=np.int64)
 
-        objects = ndi.find_objects(labels)
-        for zero_based, window in enumerate(objects):
-            if window is None:
-                continue
-            identity = zero_based + 1
+    def one_size(group):
+        n, some, table = group
+        signal = values[table]
+        level = background[some][:, None]
+        corrected = signal - level
+        found["signal_mean"][some] = signal.mean(axis=1)
+        found["signal_std"][some] = signal.std(axis=1, ddof=0)
+        found["integrated_density"][some] = signal.sum(axis=1)
+        found["corrected_mean"][some] = corrected.mean(axis=1)
+        found["corrected_integrated_density"][some] = corrected.sum(axis=1)
+        middle = np.median(signal, axis=1)
+        found["signal_median"][some] = middle
+        found["signal_p10"][some], found["signal_p90"][some] = np.percentile(signal, [10, 90], axis=1)
+        found["signal_max"][some] = signal.max(axis=1)
+        found["bright_fraction_over_background"][some] = (signal > level * multiplier).mean(axis=1)
+        punctate = signal > (middle * multiplier)[:, None]
+        found["punctate_fraction"][some] = punctate.mean(axis=1)
+        punctate_px[some] = punctate.sum(axis=1)
 
-            rows_slice = slice(max(window[0].start - pad, 0), min(window[0].stop + pad, labels.shape[0]))
-            cols_slice = slice(max(window[1].start - pad, 0), min(window[1].stop + pad, labels.shape[1]))
-            local_labels = labels[rows_slice, cols_slice]
-            local_raw = raw[rows_slice, cols_slice]
-            local_occupied = occupied[rows_slice, cols_slice]
+    in_threads(one_size, pieces.by_size())
 
-            mask = local_labels == identity
-            values = local_raw[mask]
-            if values.size == 0:
-                continue
-
-            background, background_px = ring_background(
-                mask, local_raw, local_occupied, inner_px=inner_radius,
-                outer_px=outer_radius, min_px=int(params["min_background_px"]))
-
-            corrected = values - background
-            multiplier = float(params["bright_threshold_multiplier"])
-            cell_median = float(np.median(values))
-
-            # Two different questions, and which one is answerable depends on the
-            # input. If the stack has already been background-subtracted the
-            # field outside the cells is exactly zero, so "brighter than the
-            # background" is undefined and only the within-cell measure means
-            # anything. Both are emitted; the flag says which to trust.
-            background_is_zero = background <= 0
-            bright_over_background = (
-                float((values > background * multiplier).mean()) if not background_is_zero else np.nan
-            )
-            punctate_cut = cell_median * multiplier
-
-            row = {
-                "identity": identity,
-                "frame_index": frame_index,
-                "outline_px": int(values.size),
-                "signal_mean": float(values.mean()),
-                "signal_median": float(np.median(values)),
-                "signal_std": float(values.std(ddof=0)),
-                "signal_p10": float(np.percentile(values, 10)),
-                "signal_p90": float(np.percentile(values, 90)),
-                "signal_max": float(values.max()),
-                "integrated_density": float(values.sum()),
-                "background_median": background,
-                "background_px": background_px,
-                "background_is_zero": bool(background_is_zero),
-                "corrected_mean": float(corrected.mean()),
-                "corrected_integrated_density": float(corrected.sum()),
-                "signal_to_background": (
-                    float(values.mean() / background) if not background_is_zero else np.nan
-                ),
-                "bright_fraction_over_background": bright_over_background,
-                # How much of the cell is much brighter than the rest of the same
-                # cell: a proxy for punctate reporter, which for CD68 is
-                # phagolysosomal accumulation rather than diffuse expression.
-                "punctate_fraction": float((values > punctate_cut).mean()),
-                "punctate_px": int((values > punctate_cut).sum()),
-                "punctateness": (
-                    float(np.percentile(values, 90) / cell_median) if cell_median > 0 else np.nan
-                ),
-                "signal_cv": (
-                    float(values.std(ddof=0) / values.mean()) if values.mean() > 0 else np.nan
-                ),
-            }
-            rows.append(row)
+    # Two different questions, and which one is answerable depends on the
+    # input. If the stack has already been background-subtracted the field
+    # outside the cells is exactly zero, so "brighter than the background" is
+    # undefined and only the within-cell measure means anything. Both are
+    # emitted; the flag says which to trust.
+    background_is_zero = background <= 0
+    mean, median = found["signal_mean"], found["signal_median"]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rows = {
+            "identity": pieces.label,
+            "frame_index": pieces.frame,
+            "outline_px": pieces.count,
+            **{name: found[name] for name in ("signal_mean", "signal_median", "signal_std", "signal_p10",
+                                              "signal_p90", "signal_max", "integrated_density")},
+            "background_median": background,
+            "background_px": background_px,
+            "background_is_zero": background_is_zero,
+            "corrected_mean": found["corrected_mean"],
+            "corrected_integrated_density": found["corrected_integrated_density"],
+            "signal_to_background": np.where(background_is_zero, np.nan, mean / background),
+            "bright_fraction_over_background": np.where(
+                background_is_zero, np.nan, found["bright_fraction_over_background"]),
+            # How much of the cell is much brighter than the rest of the same
+            # cell: a proxy for punctate reporter, which for CD68 is
+            # phagolysosomal accumulation rather than diffuse expression.
+            "punctate_fraction": found["punctate_fraction"],
+            "punctate_px": punctate_px,
+            "punctateness": np.where(median > 0, found["signal_p90"] / median, np.nan),
+            "signal_cv": np.where(mean > 0, found["signal_std"] / mean, np.nan),
+        }
 
     cell_frame = pd.DataFrame(rows).sort_values(["identity", "frame_index"]).reset_index(drop=True)
     cell_frame = add_light_measures(cell_frame, area=cell_frame.pop("outline_px"))

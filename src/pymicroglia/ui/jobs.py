@@ -16,12 +16,15 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _recorded(*args, **kwargs) -> dict:
+    """Run a recorded action, loading the analysis libraries with the first job."""
+    from pymicroglia.run import run_recorded
+    return run_recorded(*args, **kwargs)
+
+
 class JobManager:
     def __init__(self, runner: Callable[..., dict] | None = None):
-        if runner is None:
-            from pymicroglia.run import run_recorded
-            runner = run_recorded
-        self.runner = runner
+        self.runner = runner or _recorded
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pymicroglia-ui")
         self.jobs: dict[str, dict[str, Any]] = {}
         self.lock = RLock()

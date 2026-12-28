@@ -9,8 +9,10 @@ import numpy as np
 import pandas as pd
 
 from pymicroglia import workbench
+from pymicroglia._workbench.ahead import ahead
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, derived
+from pymicroglia.measure.noise import correlations, coupling_copies, lagged_pairs
 from pymicroglia.measure.signal import DEFAULT_REPORTER_METRIC
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
@@ -48,26 +50,6 @@ def _parameters(context: MeasurementContext) -> dict:
 
 
 _correlation = workbench.contact_statistics.correlation
-
-
-_ar1 = workbench.contact_statistics.ar1
-
-
-_phase_randomised = workbench.contact_statistics.phase_randomised
-
-
-def _lag_values(
-    frames: np.ndarray, left: np.ndarray, right: np.ndarray, lag: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """Pairs where a negative lag means the first series leads."""
-    right_by_frame = {int(frame): right[index] for index, frame in enumerate(frames)}
-    a, b = [], []
-    for frame, value in zip(frames, left):
-        partner = int(frame - lag)
-        if partner in right_by_frame:
-            a.append(value)
-            b.append(right_by_frame[partner])
-    return np.asarray(a, dtype=float), np.asarray(b, dtype=float)
 
 
 _circular_difference = workbench.contact_statistics.circular_difference
@@ -224,15 +206,11 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
             if len(pair_frames) < minimum:
                 continue
             null_kind = "ar1" if metric_a in differenced or metric_b in differenced else "phase_randomised"
-            null_profiles = np.full((n_surrogates, maximum_lag * 2 + 1), np.nan)
-            for replicate in range(n_surrogates):
-                fake = _ar1(right, generator) if null_kind == "ar1" else _phase_randomised(right, generator)
-                for column, lag in enumerate(range(-maximum_lag, maximum_lag + 1)):
-                    a, b = _lag_values(pair_frames, left, fake, lag)
-                    null_profiles[replicate, column] = _correlation(a, b)
-            for column, lag in enumerate(range(-maximum_lag, maximum_lag + 1)):
-                a, b = _lag_values(pair_frames, left, right, lag)
-                null_values = null_profiles[:, column]
+            fakes = coupling_copies(right, null_kind, n_surrogates, generator)
+            lags = range(-maximum_lag, maximum_lag + 1)
+            for lag, (rows, partners) in zip(lags, lagged_pairs(pair_frames, lags)):
+                a, b = left[rows], right[partners]
+                null_values = correlations(a, fakes[:, partners])
                 finite_null = null_values[np.isfinite(null_values)]
                 lag_rows.append(
                     {
@@ -263,6 +241,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
         phase_fraction: dict[int, float] = {}
         periods: dict[int, float] = {}
         position: dict[int, np.ndarray] = {}
+        fits: dict[int, tuple] = {}
         for identity in identities:
             columns = ["frame_index", "hours", metric]
             position_columns = [column for column in ("centroid_y", "centroid_x") if column in cell_frame]
@@ -281,10 +260,14 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
             group = group.copy()
             group["_detrended"] = detrended
             prepared[identity] = group
-            fitted = workbench.estimate_one(
-                hours[finite], detrended[finite], params,
-                estimator_method, detrend="none",
-            )
+            if len(position_columns) == 2:
+                position[identity] = group[position_columns].median().to_numpy(float)
+            fits[identity] = ("estimate_one", (hours[finite], detrended[finite], params, estimator_method),
+                              {"detrend": "none"})
+        with ahead(fits.values()):
+            fitted_cells = {identity: workbench.estimate_one(*arguments, **settings)
+                            for identity, (_, arguments, settings) in fits.items()}
+        for identity, fitted in fitted_cells.items():
             fitted_period = fitted.get("period_hours")
             fitted_phase = fitted.get("phase_hours")
             if (fitted.get("status") == "ok"
@@ -295,8 +278,6 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
                 phase_fraction[identity] = (
                     float(fitted_phase) % float(fitted_period)
                 ) / float(fitted_period)
-            if len(position_columns) == 2:
-                position[identity] = group[position_columns].median().to_numpy(float)
 
         available = sorted(prepared)
         for left_index, identity_a in enumerate(available):

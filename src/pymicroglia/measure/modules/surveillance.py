@@ -19,6 +19,7 @@ import pandas as pd
 
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
+from pymicroglia.measure.pieces import pieces_of
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
 METHOD_VERSION = "2026-09-21-surveillance-v1"
@@ -146,55 +147,42 @@ WRITES = (
 def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     params = {**DEFAULTS, **context.module_params("surveillance")}
     max_gap = int(params["max_gap_frames_for_turnover"])
-    rows: list[dict] = []
+    labels = context.labels
+    pieces = pieces_of(context)
+    # The frame each cell was last seen in, and the piece it was then.
+    order = np.lexsort((pieces.frame, pieces.label))
+    before = np.full(pieces.size, -1)
+    same = pieces.label[order][1:] == pieces.label[order][:-1]
+    before[order[1:][same]] = order[:-1][same]
+    chosen = np.flatnonzero(before >= 0)
+    gap = pieces.frame[chosen] - pieces.frame[before[chosen]]
+    chosen, gap = chosen[gap <= max_gap], gap[gap <= max_gap]
+    if not len(chosen):
+        return {"surveillance": pd.DataFrame([])}
 
-    previous: dict[int, tuple[int, np.ndarray]] = {}
-    for frame_index in range(context.n_frames):
-        labels = context.labels[frame_index]
-        present = [int(v) for v in np.unique(labels) if v]
-        current: dict[int, np.ndarray] = {}
-        for identity in present:
-            mask = labels == identity
-            current[identity] = mask
-            if identity not in previous:
-                continue
-            last_frame, last_mask = previous[identity]
-            gap = frame_index - last_frame
-            if gap > max_gap:
-                continue
-            area = int(np.count_nonzero(mask))
-            last_area = int(np.count_nonzero(last_mask))
-            held = int(np.count_nonzero(mask & last_mask))
-            gained = area - held
-            lost = last_area - held
-            union = held + gained + lost
-            total = area + last_area
-            rows.append(
-                {
-                    "identity": identity,
-                    "frame_index": frame_index,
-                    "from_frame_index": last_frame,
-                    "gap_frames": gap,
-                    "held_px": held,
-                    "gained_px": gained,
-                    "lost_px": lost,
-                    "turnover_index": (gained + lost) / total if total else np.nan,
-                    "jaccard": held / union if union else np.nan,
-                    "area_change_px": area - last_area,
-                    "extension_bias": (
-                        (gained - lost) / (gained + lost) if (gained + lost) else np.nan
-                    ),
-                    "balanced_turnover_fraction": (
-                        1 - abs(gained - lost) / (gained + lost)
-                        if (gained + lost) else np.nan
-                    ),
-                }
-            )
-        previous = {identity: (frame_index, mask) for identity, mask in current.items()} | {
-            identity: value for identity, value in previous.items() if identity not in current
-        }
-
-    return {"surveillance": pd.DataFrame(rows)}
+    last = before[chosen]
+    area, last_area = pieces.count[chosen], pieces.count[last]
+    pixel = pieces.pixels(chosen)
+    owner = np.repeat(np.arange(len(chosen)), area)
+    still = labels[pieces.frame[last][owner], pieces.y[pixel], pieces.x[pixel]] == pieces.label[chosen][owner]
+    held = np.bincount(owner[still], minlength=len(chosen))
+    gained, lost = area - held, last_area - held
+    changed = gained + lost
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return {"surveillance": pd.DataFrame({
+            "identity": pieces.label[chosen],
+            "frame_index": pieces.frame[chosen],
+            "from_frame_index": pieces.frame[last],
+            "gap_frames": gap,
+            "held_px": held,
+            "gained_px": gained,
+            "lost_px": lost,
+            "turnover_index": changed / (area + last_area),
+            "jaccard": held / (held + changed),
+            "area_change_px": area - last_area,
+            "extension_bias": np.where(changed > 0, (gained - lost) / changed, np.nan),
+            "balanced_turnover_fraction": np.where(changed > 0, 1 - np.abs(gained - lost) / changed, np.nan),
+        })}
 
 
 #: Two tables: one row per cell per frame, and one row per frame for the whole
@@ -310,22 +298,28 @@ def measure_evidence(context: MeasurementContext) -> dict[str, pd.DataFrame]:
         levels = None
 
     rows: list[dict] = []
+    pieces = pieces_of(context)
+    boxes = {(frame, label): box for frame, label, *box in zip(
+        *(v.tolist() for v in (pieces.frame, pieces.label, pieces.y0, pieces.y1, pieces.x0, pieces.x1)))}
+    in_frame = np.split(pieces.label, np.cumsum(np.bincount(pieces.frame, minlength=context.n_frames))[:-1])
     # The last frame has no outgoing transition inside the label range.
     for frame_index in range(context.n_frames - 1):
         labels = context.labels[frame_index]
         next_labels = context.labels[frame_index + 1]
-        present = [int(v) for v in np.unique(labels) if v]
-        for identity in present:
-            footprint = (labels == identity) | (next_labels == identity)
-            if not footprint.any():
-                continue
+        for identity in in_frame[frame_index].tolist():
+            # Only the box holding the cell in both frames can hold its footprint.
+            box = boxes[frame_index, identity]
+            after = boxes.get((frame_index + 1, identity), box)
+            window = (slice(min(box[0], after[0]), max(box[1], after[1])),
+                      slice(min(box[2], after[2]), max(box[3], after[3])))
+            footprint = (labels[window] == identity) | (next_labels[window] == identity)
             row = {
                 "identity": identity,
                 "frame_index": frame_index,
                 "footprint_px": int(footprint.sum()),
             }
             for channel in range(n_channels):
-                inside = evidence[frame_index, channel][footprint]
+                inside = evidence[frame_index, channel][window][footprint]
                 row[f"evidence_{names[channel]}_px"] = int(np.count_nonzero(inside))
                 # float64 accumulator, said out loud. Whether a uint16 sum
                 # widens far enough is a numpy-version and platform question,
@@ -336,7 +330,7 @@ def measure_evidence(context: MeasurementContext) -> dict[str, pd.DataFrame]:
                 )
             if levels:
                 ages = _trail_age(
-                    evidence[frame_index, trail_channel][footprint],
+                    evidence[frame_index, trail_channel][window][footprint],
                     scales[trail_channel], levels,
                 )
                 if ages.size:

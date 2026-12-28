@@ -41,6 +41,7 @@ import numpy as np
 import pandas as pd
 
 from pymicroglia import workbench
+from pymicroglia._workbench.ahead import ahead
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.defaults import MICROGLIA_METRICS
 from pymicroglia.measure.declare import Column, Output, derived
@@ -366,6 +367,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
         frames = _frame_traces(cell_frame, metric, min_observations) if drift else {}
         drift_rows = workbench.drift_tests(frames, params)
         drift_nulls: list[dict] = [{} for _ in range(surrogates_per_cell)]
+        cells, fits = [], []
         for identity, group in cell_frame.groupby("identity", sort=True):
             usable = group[["hours", metric]].dropna().sort_values("hours")
             if len(usable) < min_observations:
@@ -374,214 +376,224 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
             values = usable[metric].to_numpy(float)
             if np.allclose(values, values[0]):
                 continue
-            span = float(hours.max() - hours.min())
-
-            analysed = workbench.estimate_trace(
-                hours, values, params, methods=configured_methods if drift else None)
-            evidence = analysed["rows"]
-            if drift:
-                evidence = [*evidence, _drift_row(drift_rows.get(int(identity)), alpha_for_null)]
-            by_method = {entry["method"]: entry for entry in evidence}
-            primary = by_method[primary_method]
-            estimate = by_method[estimator_method]
-            best_period = estimate.get("period_hours")
-            best_period = (float(best_period) if best_period is not None and
-                           np.isfinite(best_period) else np.nan)
-            best_p = primary.get("p_value")
-            best_p = (float(best_p) if best_p is not None and
-                      np.isfinite(best_p) else np.nan)
-            best_error = estimate.get("period_error_hours")
-            best_error = (float(best_error) if best_error is not None and
-                          np.isfinite(best_error) else np.nan)
-            best_phase = estimate.get("phase_hours")
-            best_phase = (float(best_phase) if best_phase is not None and
-                          np.isfinite(best_phase) else np.nan)
-            best_phase_fraction = (
-                float((best_phase % best_period) / best_period)
-                if np.isfinite(best_phase) and np.isfinite(best_period)
-                and best_period > 0 else np.nan
-            )
-            best_period_class = (
-                "unknown" if not np.isfinite(best_period)
-                else "ultradian" if best_period < circadian_low
-                else "circadian-like" if best_period <= circadian_high
-                else "infradian"
-            )
-            edge_tolerance = max(0.1, 0.005 * (search_high - search_low))
-            best_period_at_search_edge = bool(
-                np.isfinite(best_period)
-                and (best_period <= search_low + edge_tolerance
-                     or best_period >= search_high - edge_tolerance)
-            )
-            cycles_at_best = span / best_period if np.isfinite(best_period) else np.nan
-            best_goodness = estimate.get("goodness_of_fit")
-            best_goodness = (
-                float(best_goodness) if best_goodness is not None and
-                np.isfinite(best_goodness) else np.nan)
-
-            for entry in evidence:
-                method_entry = dict(entry)
-                method_rhythmic = method_entry.pop("rhythmic")
-                method_rhythm_status = method_entry.pop("rhythm_status")
-                method_period = entry.get("period_hours")
-                method_period = (
-                    float(method_period) if method_period is not None and
-                    np.isfinite(method_period) else np.nan)
-                method_rows.append({
-                    "identity": int(identity),
-                    "metric": metric,
-                    "observations": int(len(usable)),
-                    "span_hours": span,
-                    "cycles_covered": (span / method_period
-                                       if np.isfinite(method_period) else np.nan),
-                    "period_underdetermined": (
-                        not np.isfinite(method_period) or
-                        span / method_period < minimum_cycles),
-                    "method_rhythmic": method_rhythmic,
-                    "method_rhythm_status": method_rhythm_status,
-                    "period_estimator": entry["method"] == estimator_method,
-                    "workbench_run_record_json": workbench.run_record_json(analysed["run_record"]),
-                    **method_entry,
-                })
-
             detrend_result = workbench.detrend_trace(hours, values, params)
             detrended = np.asarray(detrend_result["values"], dtype=float)
-            detrended_z = workbench.scale_detrended(detrended, values)
             finite = np.isfinite(detrended)
             fitted_hours = hours[finite]
             fitted_values = detrended[finite]
-            detrend_name = str(detrend_result["method"])
-            trace_rows.extend(
-                {
-                    "identity": int(identity),
-                    "metric": metric,
-                    "hours": float(hour),
-                    "detrended_z": float(scaled),
-                    "detrend": detrend_name,
-                    "detrend_window_hours": float(params["detrend_window_hours"]),
-                    "workbench_version": workbench.WORKBENCH_VERSION,
-                }
-                for hour, scaled in zip(hours, detrended_z)
-                if np.isfinite(scaled)
-            )
-
             if drift and int(identity) in frames:
                 for replicate in drift_nulls:
                     own_hours, own_values = frames[int(identity)]
                     replicate[int(identity)] = own_hours, _surrogate(
                         own_values, params["null_model"], generator)
-            for replicate in range(0 if drift else surrogates_per_cell):
-                if len(fitted_values) < min_observations:
-                    break
-                fake = _surrogate(fitted_values, params["null_model"], generator)
-                primary_null = workbench.estimate_one(
-                    fitted_hours, fake, params, primary_method, detrend="none")
-                lomb_null = (
-                    primary_null if primary_method == "lomb"
-                    else workbench.estimate_one(
-                        fitted_hours, fake, params, "lomb", detrend="none"
-                    ) if "lomb" in configured_methods else {}
+            untested = drift or len(fitted_values) < min_observations
+            fakes = [_surrogate(fitted_values, params["null_model"], generator)
+                     for _ in range(0 if untested else surrogates_per_cell)]
+            cells.append((identity, hours, values, detrend_result, detrended,
+                          fitted_hours, fitted_values, fakes))
+            fits.append(("estimate_trace", (hours, values, params),
+                         {"methods": configured_methods if drift else None}))
+            null_tests = [primary_method] + ["lomb"] * (primary_method != "lomb" and "lomb" in configured_methods)
+            fits += [("estimate_one", (fitted_hours, fake, params, test), {"detrend": "none"})
+                     for fake in fakes for test in null_tests]
+        with ahead(fits):
+            for (identity, hours, values, detrend_result, detrended,
+                 fitted_hours, fitted_values, fakes) in cells:
+                span = float(hours.max() - hours.min())
+
+                analysed = workbench.estimate_trace(
+                    hours, values, params, methods=configured_methods if drift else None)
+                evidence = analysed["rows"]
+                if drift:
+                    evidence = [*evidence, _drift_row(drift_rows.get(int(identity)), alpha_for_null)]
+                by_method = {entry["method"]: entry for entry in evidence}
+                primary = by_method[primary_method]
+                estimate = by_method[estimator_method]
+                best_period = estimate.get("period_hours")
+                best_period = (float(best_period) if best_period is not None and
+                               np.isfinite(best_period) else np.nan)
+                best_p = primary.get("p_value")
+                best_p = (float(best_p) if best_p is not None and
+                          np.isfinite(best_p) else np.nan)
+                best_error = estimate.get("period_error_hours")
+                best_error = (float(best_error) if best_error is not None and
+                              np.isfinite(best_error) else np.nan)
+                best_phase = estimate.get("phase_hours")
+                best_phase = (float(best_phase) if best_phase is not None and
+                              np.isfinite(best_phase) else np.nan)
+                best_phase_fraction = (
+                    float((best_phase % best_period) / best_period)
+                    if np.isfinite(best_phase) and np.isfinite(best_period)
+                    and best_period > 0 else np.nan
                 )
-                null_cosinor = (
-                    cosinor(fitted_hours, fake, fixed_period, settings=settings,
-                            frame_interval_minutes=interval)
-                    if descriptive_cosinor else {}
+                best_period_class = (
+                    "unknown" if not np.isfinite(best_period)
+                    else "ultradian" if best_period < circadian_low
+                    else "circadian-like" if best_period <= circadian_high
+                    else "infradian"
                 )
-                if primary_null.get("status") != "ok":
-                    continue
-                null_rows.append(
-                    {
-                        "metric": metric,
+                edge_tolerance = max(0.1, 0.005 * (search_high - search_low))
+                best_period_at_search_edge = bool(
+                    np.isfinite(best_period)
+                    and (best_period <= search_low + edge_tolerance
+                         or best_period >= search_high - edge_tolerance)
+                )
+                cycles_at_best = span / best_period if np.isfinite(best_period) else np.nan
+                best_goodness = estimate.get("goodness_of_fit")
+                best_goodness = (
+                    float(best_goodness) if best_goodness is not None and
+                    np.isfinite(best_goodness) else np.nan)
+
+                for entry in evidence:
+                    method_entry = dict(entry)
+                    method_rhythmic = method_entry.pop("rhythmic")
+                    method_rhythm_status = method_entry.pop("rhythm_status")
+                    method_period = entry.get("period_hours")
+                    method_period = (
+                        float(method_period) if method_period is not None and
+                        np.isfinite(method_period) else np.nan)
+                    method_rows.append({
                         "identity": int(identity),
-                        "replicate": replicate,
-                        "null_model": params["null_model"],
-                        "primary_method": primary_method,
-                        "primary_p_value": primary_null.get("p_value", np.nan),
-                        "rhythmic_primary": primary_null.get("rhythmic"),
-                        "cosinor_p_value": null_cosinor.get("cosinor_p_value", np.nan),
-                        "lombscargle_false_alarm": lomb_null.get("p_value", np.nan),
-                        "lombscargle_period_hours": lomb_null.get("period_hours", np.nan),
+                        "metric": metric,
+                        "observations": int(len(hours)),
+                        "span_hours": span,
+                        "cycles_covered": (span / method_period
+                                           if np.isfinite(method_period) else np.nan),
+                        "period_underdetermined": (
+                            not np.isfinite(method_period) or
+                            span / method_period < minimum_cycles),
+                        "method_rhythmic": method_rhythmic,
+                        "method_rhythm_status": method_rhythm_status,
+                        "period_estimator": entry["method"] == estimator_method,
+                        "workbench_run_record_json": workbench.run_record_json(analysed["run_record"]),
+                        **method_entry,
+                    })
+
+                detrended_z = workbench.scale_detrended(detrended, values)
+                detrend_name = str(detrend_result["method"])
+                trace_rows.extend(
+                    {
+                        "identity": int(identity),
+                        "metric": metric,
+                        "hours": float(hour),
+                        "detrended_z": float(scaled),
+                        "detrend": detrend_name,
+                        "detrend_window_hours": float(params["detrend_window_hours"]),
+                        "workbench_version": workbench.WORKBENCH_VERSION,
                     }
+                    for hour, scaled in zip(hours, detrended_z)
+                    if np.isfinite(scaled)
                 )
 
-            row = {
-                "identity": int(identity),
-                "metric": metric,
-                "observations": int(len(usable)),
-                "span_hours": span,
-                "cycles_covered": (
-                    span / fixed_period
-                    if descriptive_cosinor or daily_profile_measures else np.nan
-                ),
-                "mean_level": float(values.mean()),
-                "detrend": detrend_name,
-                "detrend_window_hours": float(params["detrend_window_hours"]),
-                "workbench_version": workbench.WORKBENCH_VERSION,
-                "primary_rhythm_test": primary_method,
-                "period_estimation_method": estimator_method,
-                "rhythm_status": primary["rhythm_status"],
-                "rhythmic": primary["rhythmic"],
-                "best_method_label": estimate["method_label"],
-                "best_period_hours": best_period,
-                "best_period_error_hours": best_error,
-                "best_p_value": best_p,
-                "best_alpha": float(primary["alpha"]),
-                "best_goodness_of_fit": best_goodness,
-                "best_phase_hours": best_phase,
-                "best_phase_fraction": best_phase_fraction,
-                "best_period_class": best_period_class,
-                "best_period_at_search_edge": best_period_at_search_edge,
-                "cycles_covered_at_best_period": cycles_at_best,
-                "daily_profile_measures_enabled": daily_profile_measures,
-                "fixed_period_hours": (
-                    fixed_period
-                    if descriptive_cosinor or daily_profile_measures else np.nan
-                ),
-                **DAILY_PROFILE_DEFAULTS,
-            }
-            reference = float(np.mean(np.abs(values)))
-            if daily_profile_measures:
-                # On the measured trace because L5 and M10 are level summaries.
-                row.update(nonparametric(hours, values, params))
-            if descriptive_cosinor:
-                row.update(cosinor(
-                    fitted_hours, fitted_values, fixed_period, reference, settings=settings, frame_interval_minutes=interval
-                ))
-            lomb = by_method.get("lomb")
-            if lomb is not None:
-                row.update({
-                    "lombscargle_period_hours": lomb.get("period_hours", np.nan),
-                    "lombscargle_power": lomb.get("goodness_of_fit", np.nan),
-                    "lombscargle_false_alarm": lomb.get("p_value", np.nan),
-                })
-            if descriptive_cosinor and np.isfinite(best_period):
-                row.update(
-                    {
-                        f"free_{key}": value
-                        for key, value in cosinor(
-                            fitted_hours, fitted_values, best_period, reference, settings=settings, frame_interval_minutes=interval
-                        ).items()
-                    }
+                for replicate, fake in enumerate(fakes):
+                    primary_null = workbench.estimate_one(
+                        fitted_hours, fake, params, primary_method, detrend="none")
+                    lomb_null = (
+                        primary_null if primary_method == "lomb"
+                        else workbench.estimate_one(
+                            fitted_hours, fake, params, "lomb", detrend="none"
+                        ) if "lomb" in configured_methods else {}
+                    )
+                    null_cosinor = (
+                        cosinor(fitted_hours, fake, fixed_period, settings=settings,
+                                frame_interval_minutes=interval)
+                        if descriptive_cosinor else {}
+                    )
+                    if primary_null.get("status") != "ok":
+                        continue
+                    null_rows.append(
+                        {
+                            "metric": metric,
+                            "identity": int(identity),
+                            "replicate": replicate,
+                            "null_model": params["null_model"],
+                            "primary_method": primary_method,
+                            "primary_p_value": primary_null.get("p_value", np.nan),
+                            "rhythmic_primary": primary_null.get("rhythmic"),
+                            "cosinor_p_value": null_cosinor.get("cosinor_p_value", np.nan),
+                            "lombscargle_false_alarm": lomb_null.get("p_value", np.nan),
+                            "lombscargle_period_hours": lomb_null.get("period_hours", np.nan),
+                        }
+                    )
+
+                row = {
+                    "identity": int(identity),
+                    "metric": metric,
+                    "observations": int(len(hours)),
+                    "span_hours": span,
+                    "cycles_covered": (
+                        span / fixed_period
+                        if descriptive_cosinor or daily_profile_measures else np.nan
+                    ),
+                    "mean_level": float(values.mean()),
+                    "detrend": detrend_name,
+                    "detrend_window_hours": float(params["detrend_window_hours"]),
+                    "workbench_version": workbench.WORKBENCH_VERSION,
+                    "primary_rhythm_test": primary_method,
+                    "period_estimation_method": estimator_method,
+                    "rhythm_status": primary["rhythm_status"],
+                    "rhythmic": primary["rhythmic"],
+                    "best_method_label": estimate["method_label"],
+                    "best_period_hours": best_period,
+                    "best_period_error_hours": best_error,
+                    "best_p_value": best_p,
+                    "best_alpha": float(primary["alpha"]),
+                    "best_goodness_of_fit": best_goodness,
+                    "best_phase_hours": best_phase,
+                    "best_phase_fraction": best_phase_fraction,
+                    "best_period_class": best_period_class,
+                    "best_period_at_search_edge": best_period_at_search_edge,
+                    "cycles_covered_at_best_period": cycles_at_best,
+                    "daily_profile_measures_enabled": daily_profile_measures,
+                    "fixed_period_hours": (
+                        fixed_period
+                        if descriptive_cosinor or daily_profile_measures else np.nan
+                    ),
+                    **DAILY_PROFILE_DEFAULTS,
+                }
+                reference = float(np.mean(np.abs(values)))
+                if daily_profile_measures:
+                    # On the measured trace because L5 and M10 are level summaries.
+                    row.update(nonparametric(hours, values, params))
+                if descriptive_cosinor:
+                    row.update(cosinor(
+                        fitted_hours, fitted_values, fixed_period, reference, settings=settings, frame_interval_minutes=interval
+                    ))
+                lomb = by_method.get("lomb")
+                if lomb is not None:
+                    row.update({
+                        "lombscargle_period_hours": lomb.get("period_hours", np.nan),
+                        "lombscargle_power": lomb.get("goodness_of_fit", np.nan),
+                        "lombscargle_false_alarm": lomb.get("p_value", np.nan),
+                    })
+                if descriptive_cosinor and np.isfinite(best_period):
+                    row.update(
+                        {
+                            f"free_{key}": value
+                            for key, value in cosinor(
+                                fitted_hours, fitted_values, best_period, reference, settings=settings, frame_interval_minutes=interval
+                            ).items()
+                        }
+                    )
+                    row["cycles_covered_at_free_period"] = cycles_at_best
+                cosinor_p = row.get("cosinor_p_value", np.nan)
+                row["rhythmic_cosinor"] = (
+                    bool(cosinor_p < alpha_for_null) if np.isfinite(cosinor_p) else None
                 )
-                row["cycles_covered_at_free_period"] = cycles_at_best
-            cosinor_p = row.get("cosinor_p_value", np.nan)
-            row["rhythmic_cosinor"] = (
-                bool(cosinor_p < alpha_for_null) if np.isfinite(cosinor_p) else None
-            )
-            row["rhythmic_lombscargle"] = (
-                bool(lomb.get("rhythmic"))
-                if lomb is not None and lomb.get("rhythmic") is not None else None
-            )
-            # Compatibility only. No current result uses this pair as the
-            # overall verdict; ``rhythmic`` is the selected workbench test.
-            row["rhythmic_both"] = (
-                bool(row["rhythmic_cosinor"] and row["rhythmic_lombscargle"])
-                if row["rhythmic_cosinor"] is not None
-                and row["rhythmic_lombscargle"] is not None else None
-            )
-            row["period_underdetermined"] = (
-                not np.isfinite(cycles_at_best) or cycles_at_best < minimum_cycles)
-            rows.append(row)
+                row["rhythmic_lombscargle"] = (
+                    bool(lomb.get("rhythmic"))
+                    if lomb is not None and lomb.get("rhythmic") is not None else None
+                )
+                # Compatibility only. No current result uses this pair as the
+                # overall verdict; ``rhythmic`` is the selected workbench test.
+                row["rhythmic_both"] = (
+                    bool(row["rhythmic_cosinor"] and row["rhythmic_lombscargle"])
+                    if row["rhythmic_cosinor"] is not None
+                    and row["rhythmic_lombscargle"] is not None else None
+                )
+                row["period_underdetermined"] = (
+                    not np.isfinite(cycles_at_best) or cycles_at_best < minimum_cycles)
+                rows.append(row)
         for replicate, traces in enumerate(drift_nulls):
             null_rows.extend({
                 "metric": metric, "identity": identity, "replicate": replicate,

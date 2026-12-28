@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.9.0 - 2026-12-28
+
+Faster, with the same results. On a made-up recording of 60 cells and 480 frames,
+`measure` took 22 s instead of 1,562 s and `measure_expanded_outlines` 7 s instead
+of 760 s. Most other actions changed less: the middle gain at that size was 1.2 times.
+
+- Also faster: cell card, follow and tracked-cell videos, image and video grids,
+  recording barcodes, the tracking tower, cell review, object traces and decoy
+  controls, the simulated rhythm test, and opening a cell in the workbench.
+- The four videos of `three_channel_imaging_video` are made together, as far as
+  free memory allows.
+- Pipeline pages, and long batches of rhythm fits, are shared between up to eight
+  helper programs. This uses more memory: 2.9 GB instead of 0.9 GB in
+  `metric_rhythm_matrix`. Fewer start when memory is short, and
+  `PYMICROGLIA_PAGE_WORKERS=1` turns them off.
+- Cell pixels shared between measurement modules are now read-only, so one module
+  cannot change another's input.
+- Calculation threads follow the caller's rules for mixing number types. NumPy 2.1.0
+  and 2.1.1 otherwise use older rules in a new thread.
+- Fixed: `cells_on_screen` failed when a cell disappeared and came back, and
+  `spatial_rhythm_maps` failed when a cell's outlines were long.
+
 ## 0.8.1 - 2026-12-28
 
 One label changes. No period, p-value, rhythm call or light value does.

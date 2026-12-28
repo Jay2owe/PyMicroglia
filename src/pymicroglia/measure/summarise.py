@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from .context import MeasurementContext
+from .pieces import pieces_of
 from .declare import Output, declared_tables
 from .signal import DEFAULT_REPORTER_METRIC
 
@@ -122,6 +123,26 @@ def _spread(series: pd.Series) -> float:
     return float(np.percentile(valid, 75) - np.percentile(valid, 25))
 
 
+def _spreads(grouped, metrics: list[str]) -> dict[str, np.ndarray]:
+    """:func:`_spread` of each metric in each group, all groups of one size together."""
+    cell = grouped.ngroup().to_numpy()
+    size = grouped.ngroups
+    out = {metric: np.full(size, np.nan) for metric in metrics}
+    order = np.argsort(cell, kind="stable")
+    for metric in metrics:
+        column = grouped.obj[metric]
+        values = pd.to_numeric(column).to_numpy(dtype=float, na_value=np.nan)[order]
+        known = ~np.isnan(values)
+        values, owner = values[known], cell[order][known]
+        count = np.bincount(owner, minlength=size)
+        start = np.cumsum(count) - count
+        for n in np.unique(count[count > 0]):
+            some = np.flatnonzero(count == n)
+            high, low = np.percentile(values[start[some][:, None] + np.arange(n)], [75, 25], axis=1)
+            out[metric][some] = high - low
+    return out
+
+
 #: Every metric is summarised four ways, not one. Which statistic is used is a
 #: judgement, and a table that offers only the median makes that judgement for
 #: the reader invisibly. Median pairs with the inter-quartile range and mean
@@ -156,9 +177,14 @@ def build_cell_summary(
         summary["border_frames"] = grouped["touches_border"].sum().astype(int)
         summary["ever_touches_border"] = summary["border_frames"] > 0
 
-    for metric in metrics:
-        for statistic, reduce in _STATISTICS.items():
-            summary[f"{metric}_{statistic}"] = reduce(grouped, metric)
+    if metrics:
+        spreads = _spreads(grouped, metrics)
+        chosen = grouped[metrics]
+        found = {"median": chosen.median(), "mean": chosen.mean(), "sd": chosen.std(),
+                 "iqr": pd.DataFrame(spreads, index=summary.index)}
+        summary = pd.concat([summary, pd.DataFrame({
+            f"{metric}_{statistic}": found[statistic][metric]
+            for metric in metrics for statistic in _STATISTICS})], axis=1)
 
     summary = summary.reset_index()
 
@@ -185,14 +211,13 @@ def build_frame_summary(
 ) -> pd.DataFrame:
     frames = context.frame_table()
     labels = context.labels
+    pieces = pieces_of(context)
 
-    assigned = np.array([int((labels[i] > 0).sum()) for i in range(context.n_frames)])
+    assigned = np.bincount(pieces.frame, weights=pieces.count, minlength=context.n_frames).astype(np.int64)
     field_px = int(labels.shape[1] * labels.shape[2])
     frames["valid_px"] = [context.valid_px(i) for i in range(context.n_frames)]
     frames["valid_share"] = frames["valid_px"] / float(field_px)
-    frames["identities_present"] = [
-        int(len([v for v in np.unique(labels[i]) if v])) for i in range(context.n_frames)
-    ]
+    frames["identities_present"] = np.bincount(pieces.frame, minlength=context.n_frames)
     frames["assigned_px"] = assigned
     if context.unclaimed is not None:
         frames["unclaimed_px"] = [

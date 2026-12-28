@@ -36,10 +36,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from scipy import ndimage as ndi
-from skimage.morphology import skeletonize
 
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
+from pymicroglia.measure.pieces import (Pieces, blocks, exact_limit, in_threads, linked_components,
+                                         pieces_of)
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
 METHOD_VERSION = "2026-09-21-sholl-v1"
@@ -75,77 +76,183 @@ def _centre(mask: np.ndarray, raw: np.ndarray | None, mode: str) -> tuple[float,
     return float(centre[0]), float(centre[1])
 
 
-def _weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
-    """The value at which half the weight lies to either side.
+def _centres(pieces: Pieces, raw: np.ndarray | None, mode: str) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`_centre` of every piece, in image rows and columns."""
+    if mode in {"centroid", "centre", "center"} or raw is None:
+        return pieces.centre_y, pieces.centre_x
+    centre_y, centre_x = pieces.centre_y.copy(), pieces.centre_x.copy()
+    values = pieces.values(raw)
+    start, count = pieces.start, pieces.count
+    weights = np.maximum(values - np.repeat(np.fmin.reduceat(values, start), count), 0.0)
+    limit = exact_limit(values, start)
+    total = np.add.reduceat(weights, start)
+    along_y = np.add.reduceat(weights * pieces.y, start)
+    along_x = np.add.reduceat(weights * pieces.x, start)
+    exact = np.maximum(total, np.maximum(along_y, along_x)) < limit
+    usable = exact & (total > 0)
+    centre_y[usable] = along_y[usable] / total[usable]
+    centre_x[usable] = along_x[usable] / total[usable]
+    # A sum that could round depends on the order it was added in, so those
+    # few are worked out over the whole image, as they always were.
+    for index in np.flatnonzero(~exact):
+        image = np.asarray(pieces.labels[pieces.frame[index]]) == pieces.label[index]
+        centre_y[index], centre_x[index] = _centre(image, raw[pieces.frame[index]], mode)
+    return centre_y, centre_x
 
-    Reported beside the weighted mean because occupancy against radius is
-    right-skewed: a few pixels far out drag a mean that no ring actually sits at.
+
+def _ring_of(distance: np.ndarray, width: np.ndarray, n_rings: int) -> np.ndarray:
+    """Which ring each distance falls in; ``n_rings`` for beyond the last one."""
+    ring = np.minimum(distance / width, n_rings).astype(np.int64)
+    # The division can land one ring out right on an edge; the edges decide.
+    ring += (ring < n_rings) & (distance >= (ring + 1) * width)
+    ring -= distance < ring * width
+    return ring
+
+
+def _ring_areas(labels, pieces: Pieces, centre_y, centre_x, widths, n_rings: int, exclude_others: bool):
+    """How many image pixels each ring of each piece holds, one table per ring width.
+
+    With ``exclude_others`` a pixel of another cell is not part of the ring.
     """
-    if not values.size or float(weights.sum()) <= 0:
-        return float("nan")
-    order = np.argsort(values)
-    values, weights = values[order], weights[order]
-    crossing = np.searchsorted(np.cumsum(weights), 0.5 * weights.sum())
-    return float(values[min(int(crossing), values.size - 1)])
+    reach = np.ceil(np.max([w for w in widths], axis=0) * n_rings).astype(np.int64) + 1
+    longest = int(np.hypot(*pieces.shape)) + 2
+    reach = np.minimum(reach, longest)
+    rows, cols = pieces.shape
+    out = [np.zeros((pieces.size, n_rings), dtype=np.int64) for _ in widths]
+    order = np.argsort(reach, kind="stable")
+    side = 2 * reach[order] + 2
+
+    def work(part):
+        chosen = order[part]
+        span = np.arange(-int(reach[chosen].max()), int(reach[chosen].max()) + 2)
+        y = np.floor(centre_y[chosen]).astype(np.int64)[:, None] + span
+        x = np.floor(centre_x[chosen]).astype(np.int64)[:, None] + span
+        dy, dx = y - centre_y[chosen][:, None], x - centre_x[chosen][:, None]
+        distance = np.sqrt((dy * dy)[:, :, None] + (dx * dx)[:, None, :])
+        free = np.zeros(distance.shape, dtype=bool)
+        for k, index in enumerate(chosen):
+            top, left = y[k, 0], x[k, 0]
+            a, b = max(top, 0), min(top + len(span), rows)
+            c, d = max(left, 0), min(left + len(span), cols)
+            if exclude_others:
+                here = labels[pieces.frame[index], a:b, c:d]
+                free[k, a - top:b - top, c - left:d - left] = (here == 0) | (here == pieces.label[index])
+            else:
+                free[k, a - top:b - top, c - left:d - left] = True
+        base = (np.arange(len(chosen)) * (n_rings + 1))[:, None, None]
+        for width, counts in zip(widths, out):
+            each = width[chosen][:, None, None]
+            along = np.minimum(distance / each, n_rings + 0.5)
+            ring = along.astype(np.int64)
+            # A square root of a sum of squares and ``hypot`` can differ in the
+            # last bit. That only matters on a ring edge, so look there again.
+            k, i, j = np.nonzero(np.abs(along - np.rint(along)) < 1e-9)
+            ring[k, i, j] = _ring_of(np.hypot(dy[k, i], dx[k, j]), width[chosen][k], n_rings)
+            ring += base
+            counts[chosen] = np.bincount(ring[free], minlength=len(chosen) * (n_rings + 1)) \
+                .reshape(len(chosen), n_rings + 1)[:, :n_rings]
+
+    in_threads(work, blocks(side * side, 250_000))
+    return out
 
 
-def _summarise_profile(rings: list[dict], width_px: float) -> dict[str, float]:
-    """Reduce one cell-frame's ring rows to the classical Sholl readouts.
+def _crossings(skeleton, distance: np.ndarray, edges: np.ndarray, size: int) -> np.ndarray:
+    """How many separate skeleton stretches cross the middle of each ring."""
+    mid = (edges[:, :-1] + edges[:, 1:]) / 2.0
+    n_rings = mid.shape[1]
+    member = np.abs(distance[:, None] - mid[skeleton.piece]) <= 0.75
+    number = np.cumsum(member.reshape(-1)).reshape(member.shape) - 1
+    link, ring = np.nonzero(member[skeleton.a] & member[skeleton.b])
+    count = int(member.sum())
+    group = linked_components(count, number[skeleton.a[link], ring], number[skeleton.b[link], ring])
+    pixel, ring = np.nonzero(member)
+    _, first = np.unique(group, return_index=True)
+    return np.bincount(skeleton.piece[pixel[first]] * n_rings + ring[first],
+                       minlength=size * n_rings).reshape(size, n_rings)
 
-    ``rings`` is in ring order and is always ``n_rings`` long: an unoccupied ring
-    is a zero, not a missing row. Every integral below therefore runs over the
-    whole profile as defined, not over the part the cell happens to fill, and the
-    two are different numbers whenever a cell is smaller than the profile.
+
+def _decay(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """``np.polyfit(x, y, 1)`` for many short lists of one length.
+
+    The same steps in the same order: scale the columns, then the library's
+    least-squares routine once per list.
     """
-    intersections = np.array([row["intersections"] for row in rings], dtype=float)
-    occupied = np.array([row["occupied_px"] for row in rings], dtype=float)
-    annulus = np.array([row["annulus_px"] for row in rings], dtype=float)
-    occupancy = np.divide(occupied, annulus, out=np.full_like(occupied, np.nan),
-                          where=annulus > 0)
-    mid = (np.arange(len(rings)) + 0.5) * width_px
-    outer = (np.arange(len(rings)) + 1.0) * width_px
+    lhs = np.stack([x, np.ones_like(x)], axis=2)
+    scale = np.sqrt((lhs * lhs).sum(axis=1))
+    lhs = lhs / scale[:, None, :]
+    rcond = x.shape[1] * np.finfo(x.dtype).eps
+    try:
+        from numpy.linalg import _umath_linalg
+        solution = _umath_linalg.lstsq(lhs, y[:, :, None], rcond)[0][:, :, 0]
+    except (ImportError, AttributeError, TypeError, ValueError):
+        solution = np.array([np.linalg.lstsq(a, b, rcond)[0] for a, b in zip(lhs, y)])
+    return solution / scale
 
-    peak = float(intersections.max()) if intersections.size else np.nan
-    at_peak = int(np.argmax(intersections)) if intersections.size else 0
-    inner_crossings = float(intersections[0]) if intersections.size else np.nan
-    filled = np.nonzero(occupied > 0)[0]
 
-    # The decay slope, log(crossings / ring area) against radius. Fitted only
-    # where there is something to fit; ``points`` is reported so a reader can see
-    # a two-point "regression" for what it is.
-    usable = (intersections > 0) & (annulus > 0)
-    slope = r_squared = np.nan
-    points = int(usable.sum())
-    if points >= 2:
-        y = np.log10(intersections[usable] / annulus[usable])
-        x = mid[usable]
-        slope = float(np.polyfit(x, y, 1)[0])
-        predicted = np.polyval(np.polyfit(x, y, 1), x)
-        total = float(((y - y.mean()) ** 2).sum())
-        r_squared = float(1.0 - ((y - predicted) ** 2).sum() / total) if total > 0 else np.nan
+def _summarise_profiles(intersections: np.ndarray, occupied: np.ndarray, annulus: np.ndarray,
+                        width_px: np.ndarray) -> dict[str, np.ndarray]:
+    """Reduce every cell-frame's rings to the classical Sholl readouts.
 
-    inner_occupancy = float(occupancy[0]) if occupancy.size else np.nan
-    outer_occupancy = float(occupancy[filled[-1]]) if filled.size else np.nan
-    return {
-        "max_intersections": peak,
-        "critical_radius": float(mid[at_peak]) if intersections.size else np.nan,
-        "auc": float(intersections.sum() * width_px),
-        "ramification_index": (float(peak / inner_crossings)
-                               if inner_crossings and np.isfinite(inner_crossings)
-                               else np.nan),
-        "regression_coefficient": slope,
-        "regression_r2": r_squared,
-        "regression_points": float(points),
-        "enclosing_radius": float(outer[filled[-1]]) if filled.size else np.nan,
-        "mean_radius": (float((mid * occupied).sum() / occupied.sum())
-                        if occupied.sum() > 0 else np.nan),
-        "median_radius": _weighted_median(mid, occupied),
-        "occupancy_inner": inner_occupancy,
-        "occupancy_outer": outer_occupancy,
-        "occupancy_ratio": (float(inner_occupancy / outer_occupancy)
-                            if outer_occupancy else np.nan),
-        "rings_occupied": float((occupied > 0).sum()),
-    }
+    One row per cell-frame, one column per ring, always all the rings: an
+    unoccupied ring is a zero, not a missing value. Every integral below
+    therefore runs over the whole profile as defined, not over the part the
+    cell happens to fill, and the two are different numbers whenever a cell is
+    smaller than the profile.
+    """
+    cells, n = intersections.shape
+    here = np.arange(cells)
+    intersections, occupied, annulus = (np.ascontiguousarray(v, dtype=float)
+                                        for v in (intersections, occupied, annulus))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        occupancy = np.where(annulus > 0, occupied / annulus, np.nan)
+        mid = (np.arange(n) + 0.5) * width_px[:, None]
+        outer = (np.arange(n) + 1.0) * width_px[:, None]
+        peak = intersections.max(axis=1)
+        inner_crossings = intersections[:, 0]
+        filled = occupied > 0
+        any_filled = filled.any(axis=1)
+        last = n - 1 - np.argmax(filled[:, ::-1], axis=1)
+
+        # The decay slope, log(crossings / ring area) against radius. Fitted only
+        # where there is something to fit; ``points`` is reported so a reader can
+        # see a two-point "regression" for what it is.
+        usable = (intersections > 0) & (annulus > 0)
+        points = usable.sum(axis=1)
+        slope, r_squared = np.full(cells, np.nan), np.full(cells, np.nan)
+        for size in np.unique(points[points >= 2]):
+            rows = np.flatnonzero(points == size)
+            ring = np.nonzero(usable[rows])[1].reshape(len(rows), size)
+            pick = (rows[:, None], ring)
+            y = np.log10(intersections[pick] / annulus[pick])
+            x = mid[pick]
+            fit = _decay(x, y)
+            slope[rows] = fit[:, 0]
+            predicted = (np.zeros_like(x) * x + fit[:, :1]) * x + fit[:, 1:]
+            total = ((y - y.mean(axis=1, keepdims=True)) ** 2).sum(axis=1)
+            r_squared[rows] = np.where(total > 0, 1.0 - ((y - predicted) ** 2).sum(axis=1) / total, np.nan)
+
+        weight = occupied.sum(axis=1)
+        # The value at which half the weight lies to either side, beside the
+        # weighted mean because occupancy against radius is right-skewed: a few
+        # pixels far out drag a mean that no ring actually sits at.
+        crossing = (np.cumsum(occupied, axis=1) < (0.5 * weight)[:, None]).sum(axis=1)
+        outer_occupancy = np.where(any_filled, occupancy[here, last], np.nan)
+        return {
+            "max_intersections": peak,
+            "critical_radius": mid[here, np.argmax(intersections, axis=1)],
+            "auc": intersections.sum(axis=1) * width_px,
+            "ramification_index": np.where(inner_crossings != 0, peak / inner_crossings, np.nan),
+            "regression_coefficient": slope,
+            "regression_r2": r_squared,
+            "regression_points": points.astype(float),
+            "enclosing_radius": np.where(any_filled, outer[here, last], np.nan),
+            "mean_radius": np.where(weight > 0, np.ascontiguousarray(mid * occupied).sum(axis=1) / weight, np.nan),
+            "median_radius": np.where(weight > 0, mid[here, np.minimum(crossing, n - 1)], np.nan),
+            "occupancy_inner": occupancy[:, 0],
+            "occupancy_outer": outer_occupancy,
+            "occupancy_ratio": np.where(outer_occupancy != 0, occupancy[:, 0] / outer_occupancy, np.nan),
+            "rings_occupied": filled.sum(axis=1).astype(float),
+        }
 
 
 #: Every summary the profile is reduced to, as label and unit. Written once and
@@ -230,19 +337,15 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     if n_rings < 1:
         raise ValueError("sholl n_rings must be at least 1")
 
-    entries: list[tuple[int, int, np.ndarray, tuple[float, float], np.ndarray]] = []
-    reaches: list[float] = []
-    for frame_index in range(context.n_frames):
-        frame = context.labels[frame_index]
-        raw = context.raw[frame_index] if context.raw is not None else None
-        for identity in (int(value) for value in np.unique(frame) if value):
-            mask = frame == identity
-            centre = _centre(mask, raw, str(params["centre"]))
-            yy, xx = np.nonzero(mask)
-            distances = np.hypot(yy - centre[0], xx - centre[1])
-            if distances.size:
-                reaches.append(float(np.percentile(distances, 95)))
-            entries.append((identity, frame_index, mask, centre, distances))
+    pieces = pieces_of(context)
+    if not pieces.size:
+        return {"sholl": pd.DataFrame([]), "sholl_reach": pd.DataFrame([])}
+    centre_y, centre_x = _centres(pieces, context.raw, str(params["centre"]))
+    distances = np.hypot(pieces.y - np.repeat(centre_y, pieces.count),
+                         pieces.x - np.repeat(centre_x, pieces.count))
+    reach_px = np.empty(pieces.size)
+    for _, some, table in pieces.by_size():
+        reach_px[some] = np.percentile(distances[table], 95, axis=1)
 
     configured_width = params.get("ring_width")
     if configured_width not in (None, "", 0, 0.0):
@@ -256,83 +359,73 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
         )
     else:
         percentile = float(params["global_reach_percentile"])
-        reference = float(np.percentile(reaches, percentile)) if reaches else 0.0
+        reference = float(np.percentile(reach_px, percentile))
         global_width = reference / n_rings if reference > 0 else 1.0
     global_width = max(float(global_width), 1e-6)
+    cell_width = np.where(np.isfinite(reach_px) & (reach_px > 0),
+                          np.maximum(reach_px / n_rings, 1e-6), global_width)
+    widths = {"cell": cell_width, "global": np.full(pieces.size, global_width)}
 
-    yy_grid, xx_grid = np.indices(context.labels.shape[1:])
-    rows: list[dict] = []
-    reach_rows: list[dict] = []
-    for identity, frame_index, mask, centre, cell_distances in entries:
-        # Everything below the ring loop is computed once and reused by both
-        # scalings: on the reference dataset this setup is 23% of the module's
-        # time and the ring loop the other 77%, so a second scaling costs 77%
-        # more rather than twice as much.
-        distance = np.hypot(yy_grid - centre[0], xx_grid - centre[1])
-        skeleton = skeletonize(mask)
-        field_available = np.ones(mask.shape, dtype=bool)
-        if bool(params["exclude_other_identities"]):
-            frame = context.labels[frame_index]
-            field_available = (frame == 0) | (frame == identity)
-        hours = context.scale.hours(frame_index + context.source_frame_offset)
+    annulus = _ring_areas(context.labels, pieces, centre_y, centre_x, list(widths.values()), n_rings,
+                          bool(params["exclude_other_identities"]))
+    owner = np.repeat(np.arange(pieces.size), pieces.count)
+    skeleton = pieces.skeleton()
+    hours = context.scale.hours(pieces.frame + context.source_frame_offset)
+    length = context.scale.length
+    every = pieces.size * n_rings
 
-        reach_px = float(np.percentile(cell_distances, 95)) if cell_distances.size else np.nan
-        cell_width = (max(reach_px / n_rings, 1e-6)
-                      if np.isfinite(reach_px) and reach_px > 0 else global_width)
-        widths = {"cell": cell_width, "global": global_width}
+    profiles, summaries = [], {}
+    for scaling, areas in zip(SCALINGS, annulus):
+        width_px = widths[scaling]
+        ring = _ring_of(distances, width_px[owner], n_rings)
+        inside = ring < n_rings
+        occupied = np.bincount(owner[inside] * n_rings + ring[inside], minlength=every).reshape(-1, n_rings)
+        edges = np.arange(n_rings + 1) * width_px[:, None]
+        intersections = _crossings(skeleton, distances[skeleton.pixel], edges, pieces.size)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            occupancy = np.where(areas > 0, occupied / areas, np.nan)
+        profiles.append((edges, areas, occupied, occupancy, intersections))
+        reduced = _summarise_profiles(intersections, occupied, areas, width_px)
+        for name, _, unit in _SUMMARIES:
+            # Radii are summarised in pixels and converted once, here, so a
+            # calibrated run reports them in the same unit as every other
+            # length rather than in whatever the ring arithmetic used.
+            summaries[f"sholl_{name}{SUFFIX[scaling]}"] = length(reduced[name]) if unit == "px" else reduced[name]
 
-        summary: dict[str, float] = {}
-        for scaling in SCALINGS:
-            width_px = widths[scaling]
-            profile: list[dict] = []
-            for ring in range(n_rings):
-                inner_px = ring * width_px
-                outer_px = (ring + 1) * width_px
-                annulus = (distance >= inner_px) & (distance < outer_px) & field_available
-                occupied = annulus & mask
-                mid = (inner_px + outer_px) / 2.0
-                shell = skeleton & (np.abs(distance - mid) <= 0.75)
-                intersections = int(ndi.label(shell, structure=np.ones((3, 3), dtype=int))[1])
-                annulus_px = int(annulus.sum())
-                profile.append(
-                    {
-                        "identity": identity,
-                        "frame_index": frame_index,
-                        "hours": hours,
-                        "scaling": scaling,
-                        "ring": ring,
-                        "radius_inner": context.scale.length(inner_px),
-                        "radius_outer": context.scale.length(outer_px),
-                        "ring_width": context.scale.length(width_px),
-                        "annulus_px": annulus_px,
-                        "occupied_px": int(occupied.sum()),
-                        "occupancy": float(occupied.sum() / annulus_px) if annulus_px else np.nan,
-                        "intersections": intersections,
-                    }
-                )
-            rows.extend(profile)
-            reduced = _summarise_profile(profile, width_px)
-            for name, _, unit in _SUMMARIES:
-                value = reduced[name]
-                # Radii are summarised in pixels and converted once, here, so a
-                # calibrated run reports them in the same unit as every other
-                # length rather than in whatever the ring arithmetic used.
-                if unit == "px" and np.isfinite(value):
-                    value = context.scale.length(value)
-                summary[f"sholl_{name}{SUFFIX[scaling]}"] = value
+    # One row per cell, frame, scaling and ring, in that order.
+    n_scalings = len(SCALINGS)
+    shape = (pieces.size, n_scalings, n_rings)
 
-        reach_rows.append(
-            {
-                "identity": identity,
-                "frame_index": frame_index,
-                "hours": hours,
-                "reach_p95": context.scale.length(reach_px) if np.isfinite(reach_px) else np.nan,
-                "centre_y": centre[0],
-                "centre_x": centre[1],
-                "ring_width_scale_cell": context.scale.length(cell_width),
-                "ring_width_scale_global": context.scale.length(global_width),
-                **summary,
-            }
-        )
+    def spread(values):
+        return np.repeat(values, n_scalings * n_rings)
 
-    return {"sholl": pd.DataFrame(rows), "sholl_reach": pd.DataFrame(reach_rows)}
+    def pile(index):
+        return np.stack([p[index] for p in profiles], axis=1).reshape(-1)
+
+    rows = pd.DataFrame({
+        "identity": spread(pieces.label),
+        "frame_index": spread(pieces.frame),
+        "hours": spread(hours),
+        "scaling": np.tile(np.repeat(np.array(SCALINGS, dtype=object), n_rings), pieces.size),
+        "ring": np.tile(np.arange(n_rings), pieces.size * n_scalings),
+        "radius_inner": length(np.stack([p[0][:, :-1] for p in profiles], axis=1).reshape(-1)),
+        "radius_outer": length(np.stack([p[0][:, 1:] for p in profiles], axis=1).reshape(-1)),
+        "ring_width": length(np.broadcast_to(np.stack([widths[s] for s in SCALINGS], axis=1)[:, :, None],
+                                             shape).reshape(-1)),
+        "annulus_px": pile(1),
+        "occupied_px": pile(2),
+        "occupancy": pile(3),
+        "intersections": pile(4),
+    })
+    reach_rows = pd.DataFrame({
+        "identity": pieces.label,
+        "frame_index": pieces.frame,
+        "hours": hours,
+        "reach_p95": length(reach_px),
+        "centre_y": centre_y,
+        "centre_x": centre_x,
+        "ring_width_scale_cell": length(cell_width),
+        "ring_width_scale_global": length(widths["global"]),
+        **summaries,
+    })
+    return {"sholl": rows, "sholl_reach": reach_rows}

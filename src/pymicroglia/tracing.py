@@ -40,6 +40,7 @@ __all__ = [
     "Traces",
     "ring_of",
     "trace_of",
+    "traces_of",
     "amplitude",
     "window_mean_dff",
     "window_length",
@@ -150,17 +151,71 @@ def trace_of(frames, mask, ring):
     """
     import numpy as np
 
-    mask_index = np.flatnonzero(np.asarray(mask).ravel())
-    ring_index = np.flatnonzero(np.asarray(ring).ravel())
-    raw: list[float] = []
-    local: list[float] = []
+    return traces_of(frames, [(np.flatnonzero(np.asarray(mask).ravel()),
+                               np.flatnonzero(np.asarray(ring).ravel()))])[0]
+
+
+#: Pixel values :func:`traces_of` holds at once.
+HELD_VALUES = 16_000_000
+
+
+def traces_of(frames, places):
+    """:func:`trace_of` for many objects in one reading of ``frames``.
+
+    ``places`` holds one ``(mask, ring)`` pair of flat pixel numbers per object.
+    Only those pixels are copied out of each frame.
+    """
+    import numpy as np
+
+    from .measure.pieces import in_threads
+
+    places = [(np.asarray(mask), np.asarray(ring)) for mask, ring in places]
+    if not places:
+        return []
+    sets = [pixels for pair in places for pixels in pair]
+    wanted = np.concatenate(sets)
+    ends = np.cumsum([len(pixels) for pixels in sets]).tolist()
+    spans = list(zip([0, *ends[:-1]], ends))
+    rows = min(1024, max(1, HELD_VALUES // max(1, len(wanted))))
+    held = None
+    filled = 0
+    parts: list[list[Any]] = [[] for _ in sets]
+
+    def average():
+        def one(index):
+            start, stop = spans[index]
+            if index % 2 == 0 or start != stop:    # no ring: the mask mean stands alone
+                parts[index].append(held[:filled, start:stop].mean(axis=1).astype(float))
+        for index in range(len(sets)):
+            one(index)
+
+    if isinstance(frames, (list, tuple, np.ndarray)) and len(frames):
+        # Already in memory, so several frames can be read side by side.
+        for low in range(0, len(frames), rows):
+            block = frames[low:low + rows]
+            held = np.empty((len(block), len(wanted)), np.float32) if held is None else held
+
+            def read(row, block=block):
+                held[row] = np.asarray(block[row]).ravel().take(wanted)
+            in_threads(read, range(len(block)))
+            filled = len(block)
+            average()
+        filled, frames = 0, ()
+
     for plane in frames:
-        flat = np.asarray(plane, np.float32).ravel()
-        inside = float(flat[mask_index].mean())
-        raw.append(inside)
-        local.append(inside if not len(ring_index)
-                     else inside - float(flat[ring_index].mean()))
-    return np.asarray(raw, float), np.asarray(local, float)
+        if held is None:
+            held = np.empty((rows, len(wanted)), np.float32)
+        held[filled] = np.asarray(plane).ravel().take(wanted)
+        filled += 1
+        if filled == rows:
+            average()
+            filled = 0
+    if filled:
+        average()
+    empty = np.zeros(0)
+    means = [np.concatenate(part) if part else empty for part in parts]
+    return [(means[2 * k].copy(), means[2 * k] - means[2 * k + 1] if len(ring) else means[2 * k])
+            for k, (_, ring) in enumerate(places)]
 
 
 # ------------------------------------------- baselines, detrends and dF/F
@@ -302,26 +357,31 @@ def extract_traces(source, *, output_dir=None, output_name=None,
         processed_traces: list[Any] = []
         names: list[str] = []
 
-        for index in range(1, count + 1):
-            mask = masks[index]
-            ring = ring_of(mask, occupied & ~mask, label_image.shape,
-                           ring_in=ring_in, ring_out=ring_out,
-                           ring_wide=ring_wide, ring_min=ring_min)
-            if ring.sum() < ring_min:
-                notes.append(f"object {index}: ring is {int(ring.sum())} px, "
+        rings = {index: ring_of(mask, occupied & ~mask, label_image.shape,
+                                ring_in=ring_in, ring_out=ring_out,
+                                ring_wide=ring_wide, ring_min=ring_min)
+                 for index, mask in masks.items()}
+        sizes = {index: int(ring.sum()) for index, ring in rings.items()}
+        kept = [index for index in masks if sizes[index] >= ring_min]
+        measured = dict(zip(kept, traces_of(
+            (opened.frame(t, dluc) for t in range(opened.shape[0])),
+            [(np.flatnonzero(masks[index]), np.flatnonzero(rings[index]))
+             for index in kept])))
+        for index, mask in masks.items():
+            if index not in measured:
+                notes.append(f"object {index}: ring is {sizes[index]} px, "
                              f"under {ring_min}; not measurable")
                 rows.append({"label": index, "measurable": False,
-                             "ring_px": int(ring.sum())})
+                             "ring_px": sizes[index]})
                 continue
-            frames = (opened.frame(t, dluc) for t in range(opened.shape[0]))
-            raw, processed = trace_of(frames, mask, ring)
+            raw, processed = measured[index]
             raw_traces.append(raw)
             processed_traces.append(processed)
             names.append(f"object_{index}")
             counts, _ = amplitude(processed,
                                   window_length(baselines[0], times))
             rows.append({"label": index, "measurable": True,
-                         "ring_px": int(ring.sum()),
+                         "ring_px": sizes[index],
                          "area_px": int(mask.sum()),
                          "mean_counts": float(processed.mean()),
                          "amp_counts": counts})

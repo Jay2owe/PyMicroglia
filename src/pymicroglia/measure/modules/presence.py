@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 from pymicroglia.measure.context import MeasurementContext
+from pymicroglia.measure.pieces import pieces_of
 from pymicroglia.measure.declare import Column, Output, measurement
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
@@ -85,46 +86,37 @@ WRITES = (
     writes=WRITES,
 )
 def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
-    labels = context.labels
     n_frames = context.n_frames
 
-    # One pass over the stack: who is on screen in each frame, and how many
-    # pixels carry a name at all.
-    on_screen: list[set[int]] = []
+    # Who is on screen in each frame, and how many pixels carry a name at all.
+    pieces = pieces_of(context)
     assigned_px = np.zeros(n_frames, dtype=np.int64)
-    for frame_index in range(n_frames):
-        frame = labels[frame_index]
-        on_screen.append({int(value) for value in np.unique(frame) if value})
-        assigned_px[frame_index] = int(np.count_nonzero(frame))
-
-    identities = sorted({identity for frame in on_screen for identity in frame})
+    np.add.at(assigned_px, pieces.frame, pieces.count)
+    names, row_of = np.unique(pieces.label, return_inverse=True)
+    identities = names.tolist()
+    named = np.zeros((len(identities), n_frames), dtype=bool)
+    named[row_of, pieces.frame] = True
     frames = context.frame_table()
     hours = frames["hours"].to_numpy(float)
 
-    rows: list[dict] = []
-    for identity in identities:
-        seen = [index for index in range(n_frames) if identity in on_screen[index]]
-        first, last = seen[0], seen[-1]
-        for frame_index in range(n_frames):
-            if identity in on_screen[frame_index]:
-                state = "named"
-            elif first <= frame_index <= last:
-                state = "unclaimed"
-            else:
-                state = "outside_lifespan"
-            rows.append(
-                {
-                    "identity": identity,
-                    "frame_index": frame_index,
-                    "hours": hours[frame_index],
-                    "state": state,
-                    "first_frame_index": first,
-                    "last_frame_index": last,
-                }
-            )
-    presence = pd.DataFrame(rows, columns=[
-        "identity", "frame_index", "hours", "state", "first_frame_index", "last_frame_index",
-    ])
+    columns = ["identity", "frame_index", "hours", "state", "first_frame_index", "last_frame_index"]
+    if identities:
+        first = np.argmax(named, axis=1)[:, None]
+        last = n_frames - 1 - np.argmax(named[:, ::-1], axis=1)[:, None]
+        index = np.broadcast_to(np.arange(n_frames), named.shape)
+        state = np.full(named.shape, "outside_lifespan", dtype=object)
+        state[(first <= index) & (index <= last)] = "unclaimed"
+        state[named] = "named"
+        presence = pd.DataFrame({
+            "identity": np.repeat(names, n_frames),
+            "frame_index": index.reshape(-1),
+            "hours": np.tile(hours, len(identities)),
+            "state": state.reshape(-1),
+            "first_frame_index": np.repeat(first, n_frames),
+            "last_frame_index": np.repeat(last, n_frames),
+        }, columns=columns)
+    else:
+        presence = pd.DataFrame([], columns=columns)
 
     # Per frame: how many names answered, how many were expected, and how much
     # of the foreground nobody claimed.

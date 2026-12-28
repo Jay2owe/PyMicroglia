@@ -20,7 +20,7 @@ from uuid import uuid4
 
 from pymicroglia.pipelines._contracts import ArtifactRef, PipelineRecipe, SelectionRecord, Settings, StepResult, StepSpec, content_id, plain, result_from_dict, result_to_dict
 from pymicroglia.pipelines._screening import file_hash
-from . import _records
+from . import _page_workers, _records
 
 
 class Unavailable(RuntimeError):
@@ -428,6 +428,9 @@ def run_pipeline(recipe: PipelineRecipe, producers: Mapping[str, Producer], *,
                     result = replace(reused.outcome, step=step.name, status="reused",
                                      reason="Validated matching saved artifacts and selections")
                 else:
+                    if not any(saved.outcome.status == "reused" for saved in results.values()):
+                        # A finished run asked for again may have nothing to share; work that does starts them itself.
+                        _page_workers.warm()
                     result = producer.run(context)
                     if result.step != step.name or result.scientific_id != scientific_id:
                         raise ValueError("producer returned a different step/scientific identity")

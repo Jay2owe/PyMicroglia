@@ -34,11 +34,15 @@ palette change, and a saved run should not move under somebody.
 
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 from ... import _optional
+
+# A plotted table can hold a whole outline in one cell, beyond csv's small default.
+csv.field_size_limit(2**31 - 1)
 
 __all__ = [
     "Panels",
@@ -494,7 +498,8 @@ def save(figure, path, *, table: Mapping[str, Sequence[Any]],
             if set(keyed) & {"svg", "pdf", "png", "jpeg", "tiff", "webp", "avif", "heif"}:
                 selected_options = keyed.get(requested)
         from .._delivery import native_vector_images, render_destination
-        with render_destination(out) as staged, native_vector_images(figure, out):
+        from .._settled_drawing import settled
+        with render_destination(out) as staged, native_vector_images(figure, out), settled(figure):
             final_record = save_figure(
                 figure,
                 staged,

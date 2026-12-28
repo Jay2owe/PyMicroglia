@@ -5,7 +5,8 @@ from skimage.segmentation import find_boundaries
 from ..measure.cell_signal import analyse as signal
 from ..measure.signal import centered_frame_mean
 from ..measure.mask_io import paired, clock, source_hours
-from ..measure.mask_geometry import observation, crop_size
+from ..measure.mask_geometry import observations, crop_size
+from ..measure.pieces import Pieces, frames_at_once
 from .prepared import PreparedViews
 
 METHOD_VERSION = "2026-09-28-cell-cards-v1"
@@ -33,15 +34,15 @@ def analyse(raw, labels, *, identities=None, source_frame_offset=0, frame_interv
     selected = available if identities is None else list(dict.fromkeys(map(int, identities)))
     if set(selected) - set(available) or not selected:
         raise ValueError("cards require existing saved identities")
-    cells = {}
-    for identity in selected:
-        observations = [None] * len(raw)
-        for index, masks in enumerate(labels):
-            yy, xx = np.nonzero(masks == identity)
-            if len(xx):
-                observations[index + offset] = observation(yy, xx)
-        cells[int(identity)] = {"table": values.loc[values.identity.eq(identity)].copy(),
-            "observations": observations, "crop_size_px": crop_size(observations)}
+    seen = {int(identity): [None] * len(raw) for identity in selected}
+    step = frames_at_once(labels.shape[1:])
+    for low in range(0, len(labels), step):
+        masks = np.asarray(labels[low:low + step])
+        pieces = Pieces(np.where(np.isin(masks, list(seen)), masks, 0).astype(masks.dtype, copy=False))
+        for identity, frame, item in zip(pieces.label.tolist(), pieces.frame.tolist(), observations(pieces)):
+            seen[identity][frame + low + offset] = item
+    cells = {identity: {"table": values.loc[values.identity.eq(identity)].copy(),
+                        "observations": items, "crop_size_px": crop_size(items)} for identity, items in seen.items()}
     sampled = raw.reshape(-1)[::max(1, raw.size // 1_000_000)]
     sampled = sampled[np.isfinite(sampled)]
     if not len(sampled):

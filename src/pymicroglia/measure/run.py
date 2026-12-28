@@ -49,6 +49,7 @@ from .context import MeasurementContext
 from .declare import (DERIVATIONS, MEASUREMENTS, Output, declared_tables,
                       get_derived, get_module, list_derived, list_modules)
 from .inputs import load_movie
+from .pieces import shared as shared_pieces
 from .spec import MeasureConfig, MovieSpec
 from .summarise import (ROLLUPS, build_cell_summary, build_frame_summary,
                         build_movie_summary, join_side, side_column_names)
@@ -101,6 +102,32 @@ def _nine(value: float) -> float | None:
     return float(f"{value:.9g}")
 
 
+def _nines(values: np.ndarray) -> list[float | None]:
+    """:func:`_nine` of a whole column.
+
+    A decimal of nine digits is a whole number below 2**53 divided or
+    multiplied by a power of ten that a float holds exactly, and one such step
+    rounds to the same float that reading the text would give. The few values
+    too close to half way between two decimals are left to the text.
+    """
+    values = np.asarray(values, dtype=float)
+    out = np.zeros(len(values))
+    size = np.abs(values)
+    with np.errstate(all="ignore"):
+        places = 8 - np.floor(np.log10(size))
+        sure = np.isfinite(values) & (np.abs(places) <= 22)
+        power = 10.0 ** np.where(sure, np.abs(places), 0)
+        scaled = np.where(places >= 0, size * power, size / power)
+        digits = np.rint(scaled)
+        sure &= (digits >= 1e8) & (digits <= 1e9) & (np.abs(np.abs(scaled - digits) - 0.5) > 1e-5)
+        rounded = np.copysign(np.where(places >= 0, digits / power, digits * power), values)
+    sure |= size == 0
+    out = np.where(size == 0, values, rounded).tolist()
+    for index in np.flatnonzero(~sure).tolist():
+        out[index] = _nine(float(values[index]))
+    return out
+
+
 def table_values(table: pd.DataFrame) -> dict[str, list[Any]]:
     """A table as columns of plain Python values, ready for the store.
 
@@ -112,7 +139,7 @@ def table_values(table: pd.DataFrame) -> dict[str, list[Any]]:
         series = table[column]
         kind = series.dtype.kind
         if kind == "f":
-            out[str(column)] = [_nine(v) for v in series.to_numpy(dtype=float).tolist()]
+            out[str(column)] = _nines(series.to_numpy(dtype=float))
         elif kind in "iu":
             # A nullable integer column (pandas ``Int64``) reports kind "i"
             # and holds ``pd.NA`` where a value is missing; Motion wrote those
@@ -386,6 +413,13 @@ def analyse_movie(config: MeasureConfig, movie: MovieSpec, run: Path, *,
                   run_label: str, modules: list[str] | None = None) -> dict:
     started = time.perf_counter()
     context, provenance = load_movie(config, movie)
+    with shared_pieces(context):
+        return _analyse(config, movie, run, context, provenance, started,
+                        run_label=run_label, modules=modules)
+
+
+def _analyse(config: MeasureConfig, movie: MovieSpec, run: Path, context: MeasurementContext,
+             provenance: dict, started: float, *, run_label: str, modules: list[str] | None) -> dict:
     source = store.fingerprint(movie.labels)
     key_params = {"run": run_label, "stem": movie.stem}
 

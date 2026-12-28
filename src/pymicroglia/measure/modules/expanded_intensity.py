@@ -3,8 +3,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from ..declare import Column, Output, measurement
-from ..expanded_channels import analyse_frame
-from ..expanded_outlines import analyse
+from ..expanded_outlines import analyse, expand_frame
+from ..pieces import Pieces, in_threads, pieces_of, pixels_within, ring_pixels
 from ..signal import add_light_measures
 import inspect
 
@@ -26,28 +26,53 @@ PRODUCES = tuple(Column(key, label, unit, 'reporter') for key, label, unit in (
              requires=('labels', 'raw'), defaults=DEFAULTS, produces=PRODUCES,
              writes=(Output('expanded_intensity', grain=('identity', 'frame_index'), fold=True),))
 def measure(context):
-    from scipy import ndimage as ndi
     options = {**DEFAULTS, **context.module_params('expanded_intensity')}
-    rows = []
-    for frame in range(context.n_frames):
-        labels = context.labels[frame]
+    margin, inner, outer = (float(options[k]) for k in ('margin_px', 'background_inner_px', 'background_outer_px'))
+    if options['background_statistic'] not in {'mean', 'median'}:
+        raise ValueError('background_statistic must be mean or median')
+    if not (np.isfinite(inner) and np.isfinite(outer) and 0 <= inner < outer):
+        raise ValueError('background radii require 0 <= inner < outer')
+    minimum = options['min_background_px']
+    if isinstance(minimum, bool) or int(minimum) != minimum or minimum < 1:
+        raise ValueError('min_background_px must be a positive integer')
+    if not np.isfinite(margin) or margin < 0:
+        raise ValueError('margin_px must be finite and nonnegative')
+
+    pieces = pieces_of(context)
+    columns = ['identity', 'frame_index', *[c.name for c in PRODUCES if not c.name.endswith('_mean3')]]
+    if not pieces.size:
+        return {'expanded_intensity': add_light_measures(pd.DataFrame([], columns=columns))}
+    grown = np.empty_like(context.labels)
+    empty = np.empty(context.labels.shape, dtype=bool)
+
+    def enlarge(frame):
         blocked = ~context.valid_frame(frame)
         if context.unclaimed is not None:
             blocked |= context.unclaimed[frame] > 0
-        windows = ndi.find_objects(labels)
-        for identity in context.identities:
-            window = windows[identity-1] if 0 < identity <= len(windows) else None
-            if window is None:
-                continue
-            row, _, _ = analyse_frame(context.raw[frame], labels, identity,
-                                      blocked=blocked, options=options, _window=window)
-            rows.append(dict(identity=identity, frame_index=frame,
-                original_integrated_density=row['integrated_density'],
-                expanded_integrated_density=row['expanded_integrated_density'],
-                corrected_expanded_integrated_density=row['corrected_expanded_integrated_density'],
-                expanded_area_px=row['expanded_area_px'],
-                expanded_background_per_pixel=row['background_per_pixel'],
-                expanded_background_px=row['background_px'], expansion_clipped_px=row['clipped_expansion_px']))
-    columns = ['identity', 'frame_index', *[c.name for c in PRODUCES if not c.name.endswith('_mean3')]]
-    table = add_light_measures(pd.DataFrame(rows, columns=columns))
-    return {'expanded_intensity': table}
+        grown[frame] = expand_frame(context.labels[frame], margin, blocked)
+        empty[frame] = (grown[frame] == 0) & ~blocked & np.isfinite(context.raw[frame])
+
+    in_threads(enlarge, range(context.n_frames))
+    # Every original pixel is kept, so the enlarged cells are the same cells in
+    # the same order.
+    bigger = Pieces(grown)
+    background = np.full(pieces.size, np.nan)
+    background_px = np.zeros(pieces.size, dtype=np.int64)
+    average = getattr(np, options['background_statistic'])
+    for chosen, sizes, ring in ring_pixels(bigger, empty, context.raw, inner, outer):
+        background_px[chosen] = sizes
+        ends = np.cumsum(sizes)
+        enough = sizes >= minimum
+        for index, low, high in zip(chosen[enough].tolist(), (ends - sizes)[enough].tolist(), ends[enough].tolist()):
+            background[index] = average(ring[low:high])
+    with np.errstate(invalid='ignore', over='ignore'):
+        original, total = pieces.totals(context.raw), bigger.totals(context.raw)
+        rows = pd.DataFrame(dict(
+            identity=pieces.label, frame_index=pieces.frame,
+            original_integrated_density=original, expanded_integrated_density=total,
+            corrected_expanded_integrated_density=total - background * bigger.count,
+            expanded_area_px=bigger.count, expanded_background_per_pixel=background,
+            expanded_background_px=background_px,
+            expansion_clipped_px=pixels_within(pieces, margin) - bigger.count), columns=columns)
+    return {'expanded_intensity': add_light_measures(rows)}
+

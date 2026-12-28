@@ -4,9 +4,33 @@ from typing import Any,Mapping,Sequence
 import numpy as np
 import pandas as pd
 import tifffile
+from ..measure.pieces import in_threads
 from .radial import _selected_identities
 from .prepared import PreparedViews
 FATE_ROLES={'core':'circadian_green','fringe':'orange','transient':'teal','vacated':'raw','transferred':'plum'}
+
+def _frames_present(labels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Every cell number in the stack, in order, and how many frames hold it."""
+    found = in_threads(np.unique, labels)
+    numbers, frames = np.unique(np.concatenate(found) if found else np.empty(0, int), return_counts=True)
+    return numbers[numbers != 0].astype(int), frames[numbers != 0]
+
+def _modal_owners(labels: np.ndarray) -> np.ndarray:
+    """The cell holding each column most often, the lowest number on a tie; 0 where none does."""
+    highest = labels.max(axis=0)
+    owners = highest.astype(int)
+    shared = np.flatnonzero(np.where(labels > 0, labels, highest).min(axis=0) != highest)
+    if len(shared):
+        frame, column = np.nonzero(labels[:, shared])
+        owner = labels[:, shared][frame, column]
+        order = np.lexsort((owner, column))
+        owner, column = owner[order], column[order]
+        first = np.flatnonzero(np.r_[True, (np.diff(column) != 0) | (owner[1:] != owner[:-1])])
+        count = np.diff(np.r_[first, len(owner)])
+        best = np.lexsort((owner[first], -count, column[first]))
+        top = np.flatnonzero(np.r_[True, np.diff(column[first][best]) != 0])
+        owners[shared[column[first][best][top]]] = owner[first][best][top]
+    return owners
 
 def pixel_fate_states(labels: Any, event_windows: Mapping[str, Sequence[int]], *, identities: Sequence[int] | None=None, core_fraction: float=0.8, transient_fraction: float=0.2) -> tuple[np.ndarray, pd.DataFrame]:
     """Classify selected pixels within any named sequence of frame windows.
@@ -34,16 +58,20 @@ def pixel_fate_states(labels: Any, event_windows: Mapping[str, Sequence[int]], *
         if len(np.unique(frame_indices)) != len(frame_indices):
             raise ValueError(f'pixel fate event {name!r} repeats a frame')
         windows.append((str(name), frame_indices))
-    available = np.asarray([int(value) for value in np.unique(values) if value], dtype=int)
+    available, _ = _frames_present(values)
     selected = available if identities is None else np.asarray(identities, dtype=int)
     unknown = sorted(set(selected.tolist()) - set(available.tolist()))
     if unknown:
         raise ValueError(f'pixel fate identities are absent from the stack: {unknown}')
-    selected_labels = np.where(np.isin(values, selected), values, 0)
-    selected_mask = selected_labels > 0
+    flat = values.reshape(len(values), -1)
+    selected_mask = flat > 0
+    if identities is not None:
+        selected_mask &= np.isin(flat, selected)
     used_frames = np.unique(np.concatenate([indices for _, indices in windows]))
-    union = selected_mask[used_frames].any(axis=0)
-    coordinates = np.flatnonzero(union)
+    coordinates = np.flatnonzero(selected_mask[used_frames].any(axis=0))
+    selected_mask = selected_mask[:, coordinates]
+    if len(selected) > 1:
+        selected_labels = np.where(selected_mask, flat[:, coordinates], 0)
     class_names = list(FATE_ROLES)
     class_index = {name: index for index, name in enumerate(class_names)}
     states = np.full((len(coordinates), len(windows)), class_index['vacated'], dtype=int)
@@ -51,20 +79,14 @@ def pixel_fate_states(labels: Any, event_windows: Mapping[str, Sequence[int]], *
     ever_occupied = np.zeros(len(coordinates), dtype=bool)
     summaries: list[dict[str, Any]] = []
     for event_index, (event_name, frame_indices) in enumerate(windows):
-        frequency = selected_mask[frame_indices].mean(axis=0).ravel()[coordinates]
+        frequency = selected_mask[frame_indices].mean(axis=0)
         current = frequency > 0
         states[current & (frequency >= core_fraction), event_index] = class_index['core']
         states[current & (frequency > transient_fraction) & (frequency < core_fraction), event_index] = class_index['fringe']
         states[current & (frequency <= transient_fraction), event_index] = class_index['transient']
         states[~current & ~ever_occupied, event_index] = class_index['vacated']
         if len(selected) > 1 and len(coordinates):
-            owners = np.zeros(len(coordinates), dtype=int)
-            flat = selected_labels[frame_indices].reshape(len(frame_indices), -1)[:, coordinates]
-            for pixel in range(flat.shape[1]):
-                nonzero = flat[:, pixel][flat[:, pixel] > 0]
-                if len(nonzero):
-                    owner_values, counts = np.unique(nonzero, return_counts=True)
-                    owners[pixel] = int(owner_values[np.argmax(counts)])
+            owners = _modal_owners(selected_labels[frame_indices])
             transferred = current & (previous_owner > 0) & (owners > 0) & (owners != previous_owner)
             states[transferred, event_index] = class_index['transferred']
             previous_owner = np.where(owners > 0, owners, previous_owner)
@@ -161,8 +183,10 @@ def prepare(source,options):
     for pair in (primary, alternate):
         if not 0 <= pair[1] < pair[0] <= 1:
             raise ValueError('each --thresholds pair must satisfy 0 <= transient < core <= 1')
-    support = pd.DataFrame({'identity': [int(value) for value in np.unique(labels) if value]})
-    support['observed_frames'] = support['identity'].map(lambda identity: int(np.count_nonzero(np.any(labels == identity, axis=(1, 2)))))
+    # Pixels no cell ever reaches have no fate, so the stack is read once and dropped.
+    labels = labels[:, (labels != 0).any(axis=0)][:, None, :]
+    present, observed_frames = _frames_present(labels)
+    support = pd.DataFrame({'identity': present, 'observed_frames': observed_frames})
     selected = _selected_identities(support, options.get('cells'))
     class_labels = list(FATE_ROLES)
     primary_pooled, primary_composition = pixel_fate_states(labels, event_windows, core_fraction=float(primary[0]), transient_fraction=float(primary[1]))

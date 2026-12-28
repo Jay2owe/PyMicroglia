@@ -4,21 +4,23 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-import math
 from pathlib import Path
 from typing import Any, Sequence
 
 import numpy as np
 import tifffile
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from auto_organotypic import store
 from auto_organotypic.outline.crop import CROP_SCALES
 from auto_organotypic.render import outlines as _outlines
 from auto_organotypic.render.tile_source import TileSource
-from ..measure.signal import DEFAULT_LIGHT_MEASURE, bigger_outline_light, cell_background, light_measure as named_light, light_values
+from ..measure.pieces import Pieces, frames_at_once
+from ..measure.signal import (DEFAULT_LIGHT_MEASURE, bigger_outline_lights, cell_backgrounds,
+                              light_measure as named_light, light_values)
 from .shared_raw import _SharedRaw
 from .cell_crop_geometry import _resize_photons, _window, _window_origin, _size_for
+from .cell_scale_bar import _draw_source_pixel_bar
 
 
 @dataclass(frozen=True)
@@ -97,38 +99,6 @@ def _labels(value):
         except (ValueError, OSError):
             return tifffile.imread(path), path
     return np.asarray(value), None
-
-
-
-def _draw_source_pixel_bar(rgb: np.ndarray, source_width_px: int) -> np.ndarray:
-    """Label a length in original pixels after the cell crop is resized."""
-    image = Image.fromarray(np.asarray(rgb, dtype=np.uint8)).copy()
-    width, height = image.size
-    if width < 35 or height < 25:
-        return rgb
-    target = max(1.0, 0.3 * source_width_px)
-    exponent = math.floor(math.log10(target))
-    length_source = max(
-        value * 10 ** power
-        for power in range(exponent - 2, exponent + 1)
-        for value in (1, 2, 5)
-        if value * 10 ** power <= target
-    )
-    length = max(1, round(length_source * width / source_width_px))
-    if length > width - 12:
-        return rgb
-    label = f"{length_source:g} px"
-    painter = ImageDraw.Draw(image)
-    font = ImageFont.load_default()
-    box = painter.textbbox((0, 0), label, font=font)
-    x2, y = width - 6, height - 7
-    x1 = x2 - length
-    tx = max(3, x2 - (box[2] - box[0]))
-    painter.rectangle((min(tx, x1) - 3, y - 17, x2 + 3, y + 4),
-                      fill=(0, 0, 0))
-    painter.text((tx, y - 16), label, font=font, fill=(255, 255, 255))
-    painter.line((x1, y, x2, y), fill=(255, 255, 255), width=2)
-    return np.asarray(image)
 
 
 def _smooth_centres(centres: np.ndarray, frames: int) -> np.ndarray:
@@ -325,47 +295,50 @@ def cell_tiles(raw, labels, *, source_frame_offset: int = 0,
         traces, areas, fields = {}, {}, {}
         observed = {}
         motion_centres = {}
-        for label_index in range(len(label_values)):
-            raw_index = offset + label_index
-            frame = np.asarray(label_values[label_index])
-            present = [int(one) for one in np.unique(frame) if int(one) > 0]
+        step = frames_at_once((height, width))
+        for low in range(0, len(label_values), step):
+            masks = np.asarray(label_values[low:low + step])
+            cells = Pieces(masks)
+            wanted = cells.label > 0
             if selected is not None:
-                present = [one for one in present if one in selected]
-            if not present:
+                wanted &= np.isin(cells.label, sorted(selected))
+            wanted = np.flatnonzero(wanted)
+            if not len(wanted):
                 continue
-            photons = np.asarray(opened.frame(raw_index, channel))
-            for identity in present:
+            seen = set(cells.frame[wanted].tolist())
+            images = None
+            for index in sorted(seen):
+                image = np.asarray(opened.frame(offset + low + index, channel))
+                if images is None:
+                    images = np.zeros((len(masks), height, width), image.dtype)
+                images[index] = image
+            if light_measure == "total":
+                light, size, field = bigger_outline_lights(masks, images, cells)
+            else:
+                light, size = cells.native_totals(images), cells.count
+                field = cell_backgrounds(masks, images, cells) if needs_background else None
+            for piece in wanted.tolist():
+                identity, index = int(cells.label[piece]), int(cells.frame[piece])
+                raw_index = offset + low + index
                 if identity not in centres:
                     centres[identity] = np.full((total, 2), np.nan, float)
-                    reaches[identity] = [0, 0]
                     bounds[identity] = np.full((total, 4), np.nan, float)
                     for table in (traces, areas, fields):
                         table[identity] = np.full(total, np.nan, float)
                     observed[identity] = np.zeros(total, bool)
                     motion_centres[identity] = np.full((total, 2), np.nan, float)
-                yy, xx = np.nonzero(frame == identity)
-                motion_centres[identity][raw_index] = (float(yy.mean()),
-                                                       float(xx.mean()))
-                cy, cx = _mask_centre(yy, xx, photons, centre_method)
-                centres[identity][raw_index] = (cy, cx)
-                bounds[identity][raw_index] = (yy.min(), yy.max(),
-                                               xx.min(), xx.max())
-                rounded_y, rounded_x = round(cy), round(cx)
-                reaches[identity][0] = max(reaches[identity][0],
-                                           int(np.max(np.abs(yy - rounded_y))))
-                reaches[identity][1] = max(reaches[identity][1],
-                                           int(np.max(np.abs(xx - rounded_x))))
-                if light_measure == "total":
-                    (traces[identity][raw_index], areas[identity][raw_index],
-                     fields[identity][raw_index]) = bigger_outline_light(
-                        frame, photons, identity,
-                        (slice(yy.min(), yy.max() + 1), slice(xx.min(), xx.max() + 1)))
-                    observed[identity][raw_index] = True
-                    continue
-                traces[identity][raw_index] = float(np.sum(photons[yy, xx], dtype=np.float64))
-                areas[identity][raw_index] = len(yy)
-                if needs_background:
-                    fields[identity][raw_index] = cell_background(frame, photons, identity)
+                middle = (float(cells.centre_y[piece]), float(cells.centre_x[piece]))
+                motion_centres[identity][raw_index] = middle
+                if centre_method != "mask":
+                    own = slice(cells.start[piece], cells.start[piece] + cells.count[piece])
+                    middle = _mask_centre(cells.y[own], cells.x[own], images[index], centre_method)
+                centres[identity][raw_index] = middle
+                bounds[identity][raw_index] = (cells.y0[piece], cells.y1[piece] - 1,
+                                               cells.x0[piece], cells.x1[piece] - 1)
+                traces[identity][raw_index] = light[piece]
+                areas[identity][raw_index] = size[piece]
+                if field is not None:
+                    fields[identity][raw_index] = field[piece]
                 observed[identity][raw_index] = True
         traces = {identity: light_values(light_measure, values, areas[identity], fields[identity])
                   for identity, values in traces.items()}

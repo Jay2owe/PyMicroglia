@@ -57,3 +57,27 @@ def test_original_supporting_tables(key):
             matched+=1
             assert hashlib.sha256(table.to_csv(index=False,lineterminator='\r\n').encode()).hexdigest()==original,name
     assert matched
+
+
+def test_cells_on_screen_marks_a_temporary_gap():
+    import matplotlib
+    matplotlib.use('Agg')
+    from matplotlib import pyplot as plt
+    import numpy as np
+    from pymicroglia.visualisation.panels.presence import persistence
+    events=pd.DataFrame({'event_label':['temporary gap','silent ending'],'marker':['o','x'],'hours':[1.,2.],'row_position':[0,0]})
+    figure,axis=plt.subplots()
+    drawn=persistence(axis,{'table':events,'hours':np.arange(3.),'identities':[1],'matrix':np.array([[1,2,1]]),'events':events})
+    assert len(axis.collections)==3 and drawn is not None
+    plt.close(figure)
+
+
+def test_a_long_outline_in_one_table_cell_can_be_saved(tmp_path):
+    import matplotlib
+    matplotlib.use('Agg')
+    from matplotlib import pyplot as plt
+    from pymicroglia.visualisation import panels
+    figure,axis=plt.subplots();axis.plot([0,1])
+    panels.save(figure,tmp_path/'long.svg',table={'outline':['1.5,'*50_000]})
+    assert (tmp_path/'long.svg').is_file()
+    plt.close(figure)

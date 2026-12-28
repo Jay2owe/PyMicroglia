@@ -53,12 +53,11 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy import ndimage as ndi
-from scipy.spatial import cKDTree
 
 from pymicroglia.measure.fields import ground_within
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
+from pymicroglia.measure.pieces import Pieces, column, in_threads, nearest_cell_sizes, pieces_of
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
 METHOD_VERSION = "2026-09-21-neighbours-v1"
@@ -128,6 +127,77 @@ WRITES = (
 )
 
 
+def _nearest_edges(pieces: Pieces, first: np.ndarray, present: np.ndarray):
+    """The shortest pixel-to-pixel gap from every cell to another, and to which.
+
+    Two cells are only compared pixel by pixel when the boxes around them allow
+    a gap as short as one already found. Only outline pixels are compared,
+    because the shortest gap always runs between two of them. A tie goes to the
+    lower identity.
+    """
+    gap, who = np.full(pieces.size, np.nan), np.zeros(pieces.size, dtype=np.int64)
+    labels = pieces.labels
+
+    def one_frame(index):
+        a, n = first[index], present[index]
+        if n < 2:
+            return
+        image = np.pad(np.asarray(labels[index]), 1)
+        flat, width = image.reshape(-1), image.shape[1]
+        low = pieces.start[a]
+        high = pieces.start[a + n - 1] + pieces.count[a + n - 1]
+        y, x = pieces.y[low:high], pieces.x[low:high]
+        at = (y.astype(np.int64) + 1) * width + x + 1
+        value = flat[at]
+        rim = np.zeros(len(at), dtype=bool)
+        for step in (1, -1, width, -width):
+            rim |= flat[at + step] != value
+        owner = np.repeat(np.arange(n), pieces.count[a:a + n])[rim]
+        y, x = y[rim].astype(np.int32), x[rim].astype(np.int32)
+        count = np.bincount(owner, minlength=n)
+        start = np.cumsum(count) - count
+        # Every outline as a row of one table; short rows repeat their last pixel.
+        table = start[:, None] + np.minimum(np.arange(count.max()), count[:, None] - 1)
+
+        def between(i, j):
+            out = np.empty(len(i), dtype=np.int64)
+            for part in range(0, len(i), 64):
+                p, q = i[part:part + 64], j[part:part + 64]
+                wide_p, wide_q = int(count[p].max()), int(count[q].max())
+                rows, cols = table[p, :wide_p], table[q, :wide_q]
+                dy = y[rows][:, :, None] - y[cols][:, None, :]
+                dx = x[rows][:, :, None] - x[cols][:, None, :]
+                dy *= dy
+                dx *= dx
+                dy += dx
+                out[part:part + 64] = dy.reshape(len(p), -1).min(axis=1)
+            return out
+
+        box = [v[a:a + n] for v in (pieces.y0, pieces.y1, pieces.x0, pieces.x1)]
+        apart_y = np.maximum(0, np.maximum(box[0][:, None] - box[1][None] + 1, box[0][None] - box[1][:, None] + 1))
+        apart_x = np.maximum(0, np.maximum(box[2][:, None] - box[3][None] + 1, box[2][None] - box[3][:, None] + 1))
+        least = apart_y * apart_y + apart_x * apart_x
+        far = np.iinfo(np.int64).max
+        np.fill_diagonal(least, far)
+        found = np.full((n, n), far)
+        guess = np.argmin(least, axis=1)
+        i, j = np.minimum(np.arange(n), guess), np.maximum(np.arange(n), guess)
+        i, j = np.divmod(np.unique(i * n + j), n)
+        found[i, j] = found[j, i] = between(i, j)
+        best = found.min(axis=1)
+        wanted = (least <= best[:, None]) & (found == far)
+        np.fill_diagonal(wanted, False)
+        i, j = np.nonzero(np.triu(wanted | wanted.T, 1))
+        if len(i):
+            found[i, j] = found[j, i] = between(i, j)
+        nearest = np.argmin(found, axis=1)
+        gap[a:a + n] = np.sqrt(found[np.arange(n), nearest].astype(float))
+        who[a:a + n] = pieces.label[a + nearest]
+
+    in_threads(one_frame, range(len(first)))
+    return gap, who
+
+
 @measurement(
     name="neighbours",
     description="Nearest-neighbour distance, local density, Voronoi-style domains and field tiling",
@@ -177,85 +247,59 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     # is a multiple of the cells' own reach, which is not known until the cells
     # have been measured, so those columns wait for a second, cheap pass over
     # numbers rather than pixels.
-    rows: list[dict] = []
-    reaches: list[float] = []
-    distances_to_others: list[np.ndarray] = []
-    centroid_positions: list[np.ndarray] = []
+    pieces = pieces_of(context)
+    present = np.bincount(pieces.frame, minlength=context.n_frames)
+    first = np.cumsum(present) - present
+    centroids = np.stack([pieces.centre_y, pieces.centre_x], axis=1)
+    k = int(params["neighbour_k"])
 
-    for frame_index in range(context.n_frames):
-        frame = labels[frame_index]
-        present = [int(value) for value in np.unique(frame) if value]
-        if not present:
-            continue
+    # Which cell each pixel of the field is closest to. One distance transform
+    # per frame answers it for every pixel at once.
+    domains = nearest_cell_sizes(pieces)
 
-        pixels = {identity: np.argwhere(frame == identity) for identity in present}
-        centroids = {identity: points.mean(axis=0) for identity, points in pixels.items()}
-        trees = {identity: cKDTree(points) for identity, points in pixels.items()}
+    centroid_of_pixel = np.repeat(centroids, pieces.count, axis=0)
+    away_y, away_x = pieces.y - centroid_of_pixel[:, 0], pieces.x - centroid_of_pixel[:, 1]
+    radii = np.sqrt(away_y * away_y + away_x * away_x)
+    reaches = np.empty(pieces.size)
+    for _, some, table in pieces.by_size():
+        reaches[some] = np.percentile(radii[table], 95, axis=1)
 
-        # Which cell each pixel of the field is closest to. One distance
-        # transform per frame answers it for every pixel at once: the indices
-        # it returns point at the nearest foreground pixel, and that pixel
-        # carries its owner's label.
-        _, indices = ndi.distance_transform_edt(frame == 0, return_indices=True)
-        owner = frame[indices[0], indices[1]]
-        domain_counts = {
-            identity: int(count) for identity, count in
-            zip(*np.unique(owner[owner > 0], return_counts=True))
-        }
-
-        order = {identity: position for position, identity in enumerate(present)}
-        coordinates = np.array([centroids[identity] for identity in present])
-        separation = np.linalg.norm(
-            coordinates[:, None, :] - coordinates[None, :, :], axis=2
-        )
+    nearest_px = np.full(pieces.size, np.nan)
+    nearest_who = np.zeros(pieces.size, dtype=np.int64)
+    alone = present[pieces.frame] < 2
+    gaps_by_frame: list[np.ndarray] = []
+    for a, n in zip(first, present):
+        coordinates = centroids[a:a + n]
+        separation = np.linalg.norm(coordinates[:, None, :] - coordinates[None, :, :], axis=2)
         np.fill_diagonal(separation, np.inf)
+        if n > 1:
+            nearest = np.argmin(separation, axis=1)
+            nearest_px[a:a + n] = separation[np.arange(n), nearest]
+            nearest_who[a:a + n] = pieces.label[a + nearest]
+            gaps_by_frame.append(np.sort(separation, axis=1)[:, :-1])
+        else:
+            gaps_by_frame.append(np.empty((n, 0)))
+    edge_px, edge_who = _nearest_edges(pieces, first, present)
 
-        edge = np.full((len(present), len(present)), np.inf)
-        for position, identity in enumerate(present):
-            for other_position in range(position + 1, len(present)):
-                other = present[other_position]
-                gap = float(trees[other].query(pixels[identity], k=1)[0].min())
-                edge[position, other_position] = gap
-                edge[other_position, position] = gap
+    area = pieces.count.astype(float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        occupancy = np.where(domains > 0, area / domains, np.nan)
+    columns = {
+        "identity": pieces.label,
+        "frame_index": pieces.frame,
+        "neighbour_cells_present": present[pieces.frame],
+        "domain_px": domains,
+        "domain_occupancy": occupancy,
+        "nearest_neighbour_px": nearest_px,
+        "nearest_neighbour_identity": column(nearest_who, ~alone),
+        "nearest_edge_px": edge_px,
+        "nearest_edge_identity": column(edge_who, ~alone),
+    }
 
-        for identity in present:
-            position = order[identity]
-            own = pixels[identity]
-            area = float(len(own))
-            radii = np.linalg.norm(own - centroids[identity], axis=1)
-            reaches.append(float(np.percentile(radii, 95)) if radii.size else np.nan)
-
-            centre_gaps = separation[position]
-            edge_gaps = edge[position]
-            finite = np.isfinite(centre_gaps)
-            domain = domain_counts.get(identity, 0)
-            row = {
-                "identity": identity,
-                "frame_index": frame_index,
-                "neighbour_cells_present": len(present),
-                "domain_px": domain,
-                "domain_occupancy": area / domain if domain else np.nan,
-            }
-            if finite.any():
-                nearest = int(np.argmin(centre_gaps))
-                nearest_edge = int(np.argmin(edge_gaps))
-                row["nearest_neighbour_px"] = float(centre_gaps[nearest])
-                row["nearest_neighbour_identity"] = present[nearest]
-                row["nearest_edge_px"] = float(edge_gaps[nearest_edge])
-                row["nearest_edge_identity"] = present[nearest_edge]
-            else:
-                row["nearest_neighbour_px"] = np.nan
-                row["nearest_neighbour_identity"] = np.nan
-                row["nearest_edge_px"] = np.nan
-                row["nearest_edge_identity"] = np.nan
-            rows.append(row)
-            distances_to_others.append(np.sort(centre_gaps[finite]))
-            centroid_positions.append(centroids[identity])
-
-    if not rows:
+    if not pieces.size:
         empty_cells = ["identity", "frame_index", *[
-            column.name for column in PRODUCES
-            if column.name not in {"nearest_neighbour_index", "nearest_neighbour_mean_px",
+            produced.name for produced in PRODUCES
+            if produced.name not in {"nearest_neighbour_index", "nearest_neighbour_mean_px",
                                    "nearest_neighbour_expected_px", "neighbour_cells_measured",
                                    "neighbour_radius_px", "neighbour_ground_px"}]]
         return {
@@ -266,7 +310,7 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
                 "neighbour_radius_px", "neighbour_ground_px"]),
         }
 
-    reach = float(np.nanmedian(reaches)) if reaches else np.nan
+    reach = float(np.nanmedian(reaches))
     radius = (
         float(params["radius_px"]) if params["radius_px"] is not None
         else float(params["radius_reach_multiple"]) * reach
@@ -281,27 +325,25 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
         if ground_by_frame is not None else None
     )
     within = ground_within(ground, radius) if within_by_frame is None else None
-    k = int(params["neighbour_k"])
-
-    for row, sorted_gaps in zip(rows, distances_to_others):
-        row["neighbours_within_radius"] = int(np.count_nonzero(sorted_gaps <= radius))
-        row["neighbour_mean_distance_px"] = (
-            float(np.mean(sorted_gaps[:k])) if sorted_gaps.size else np.nan
-        )
-    neighbours = pd.DataFrame(rows)
+    columns["neighbours_within_radius"] = np.concatenate(
+        [np.count_nonzero(gaps <= radius, axis=1) for gaps in gaps_by_frame])
+    columns["neighbour_mean_distance_px"] = np.concatenate(
+        [np.ascontiguousarray(gaps[:, :k]).mean(axis=1) if gaps.shape[1] else np.full(len(gaps), np.nan)
+         for gaps in gaps_by_frame])
+    neighbours = pd.DataFrame(columns)
 
     # The neighbourhood ground is read at the cell's own position, so a cell
     # sitting at the edge of the occupied ground is divided by less of it than
     # one in the middle - which is the correction, not a defect.
-    positions = np.rint(np.array(centroid_positions)).astype(int)
+    positions = np.rint(centroids).astype(int)
     rows_y = np.clip(positions[:, 0], 0, field[0] - 1)
     rows_x = np.clip(positions[:, 1], 0, field[1] - 1)
     if within_by_frame is None:
         ground_area = within[rows_y, rows_x]
     else:
         ground_area = np.array([
-            within_by_frame[int(row["frame_index"])][y, x]
-            for row, y, x in zip(rows, rows_y, rows_x)
+            within_by_frame[frame][y, x]
+            for frame, y, x in zip(pieces.frame, rows_y, rows_x)
         ])
     neighbours["local_density_area_px"] = ground_area
     with np.errstate(invalid="ignore", divide="ignore"):

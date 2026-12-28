@@ -8,6 +8,13 @@ from contextlib import nullcontext
 _figure_progress = ContextVar('pymicroglia_figure_progress', default=None)
 
 
+def _plain_columns(table):
+    """``table.to_dict("list")``, leaving columns of decimals as they are."""
+    plain = {"f": lambda column: column, "i": lambda column: column.tolist(), "u": lambda column: column.tolist()}
+    return {name: plain[column.dtype.kind](column) if column.dtype.kind in plain
+            else column.to_frame().to_dict("list")[name] for name, column in table.items()}
+
+
 def draw(key, run, *, stem=None, view=None, theme="pyflash", output_dir=None,
          output_formats=("svg",), dpi=150, overwrite=False, claim="", text=None,
          fig_width_in=None, fig_height_in=None, workers=1, **options):
@@ -134,7 +141,7 @@ def draw(key, run, *, stem=None, view=None, theme="pyflash", output_dir=None,
             name += "_" + view
         if progress:
             progress({'stage': 'saving figures and evidence'})
-        result = panels.save(figure, folder / name, table=table.to_dict("list"),
+        result = panels.save(figure, folder / name, table=_plain_columns(table),
             sources=source.sources+[spec.source], settings={**settings,"view":view,"theme":theme,
                 "text":{slot:getattr(wording,slot) for slot in wording.sources},
                 "text_sources":wording.sources,"fig_width_in":fig_width_in,"fig_height_in":fig_height_in},

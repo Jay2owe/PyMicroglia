@@ -41,6 +41,20 @@ manifest = pipeline.run(
 - Exact upstream artefacts are reused when `reuse=True`.
 - Review blockers are written for scientific decisions a process exit cannot settle.
 
+## Drawing pages and fitting in parallel
+
+Pipelines draw their figure pages in up to eight helper programs, using at most
+half the processors and half the free memory. The files are the same as when they are drawn one by one.
+Long batches of rhythm fits are shared in the same way, in pipelines, `states`,
+`measure` and the figures that fit rhythms. Every fit returns the same numbers.
+Batches of less than about four seconds stay in the main program.
+
+| Setting | Behavior |
+|---|---|
+| not set (default) | Up to eight helpers, fewer when memory is short. Expect 1.2 to 1.7 GB in total for pipelines, about 2 GB for `states` and up to 6 GB for `period_method_audit`. |
+| `PYMICROGLIA_PAGE_WORKERS=4` | Use four helpers. |
+| `PYMICROGLIA_PAGE_WORKERS=1` | Do everything in the main program, which needs about 0.3 GB for pipelines and 1.4 GB for `period_method_audit`. |
+
 ## Existing Folder Policy
 
 | `if_exists` value | Behavior |

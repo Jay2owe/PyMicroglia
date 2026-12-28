@@ -113,6 +113,36 @@ def detrend_settings(params: dict | None=None, *, method: str | None=None, windo
         raise ValueError('detrend_asls_iterations must be between one and 100')
     return {'detrend': requested, 'detrend_window_hours': window, 'detrend_polynomial_degree': degree, 'detrend_min_valid_fraction': valid_fraction, 'detrend_bandwidth_hours': bandwidth, 'detrend_low_cut_hours': low_cut, 'detrend_high_cut_hours': high_cut, 'detrend_filter_order': order, 'detrend_lowess_fraction': lowess_share, 'detrend_lowess_iterations': lowess_passes, 'detrend_asls_smoothness': smoothness, 'detrend_asls_asymmetry': asymmetry, 'detrend_asls_iterations': asls_passes}
 
+_resolved: dict[tuple[str, str], str] = {}
+
+
+def _normalized(config: dict[str, Any]) -> dict[str, Any]:
+    """Workbench's completed config, asked for once per distinct request.
+
+    Completing a config depends on nothing but the config and the installed
+    Workbench. The answer is kept as text, so every caller gets its own copy.
+    """
+    try:
+        key = (wb.WORKBENCH_VERSION, json.dumps(config, allow_nan=False))
+        if json.loads(key[1]) != config:
+            raise ValueError('not carried by JSON')
+    except (TypeError, ValueError):
+        return dict(wb.cw.call('normalize_config', config=config).data)
+    found = _resolved.get(key)
+    if found is None:
+        answer = dict(wb.cw.call('normalize_config', config=config).data)
+        try:
+            found = json.dumps(answer, allow_nan=False)
+        except (TypeError, ValueError):
+            return answer
+        if json.loads(found) != answer:
+            return answer
+        if len(_resolved) >= 512:
+            _resolved.clear()
+        _resolved[key] = found
+    return json.loads(found)
+
+
 def workbench_config(params: dict, hours: Sequence[float], *, detrend: str | None=None, detrend_window_hours: float | None=None, methods: Sequence[str] | None=None) -> dict[str, Any]:
     """Map the rhythm-module settings onto Circadian Workbench's config.
 
@@ -158,7 +188,7 @@ def workbench_config(params: dict, hours: Sequence[float], *, detrend: str | Non
         config['period_detrend'] = detrend
     if detrend_window_hours is not None:
         config['period_detrend_window_hours'] = float(detrend_window_hours)
-    resolved = dict(wb.cw.call('normalize_config', config=config).data)
+    resolved = _normalized(config)
     if 'bin_minutes' not in config:
         # Unset, the bin is Workbench's imaging default: the frame interval.
         resolved.pop('bin_minutes', None)

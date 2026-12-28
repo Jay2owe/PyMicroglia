@@ -244,13 +244,15 @@ def _traces(stack, flat, kept, tissue, background, times_h,
     # object *n*, and a list would only line up while nothing was ever dropped.
     rings = np.zeros(shape, np.int32)
     planes = [stack[index] for index in range(stack.shape[0])]
-    for row in kept:
-        ring = _tracing.ring_of(row["_mask"], occupied, shape,
-                                ring_in=settings["ring_in"],
-                                ring_out=settings["ring_out"],
-                                ring_wide=settings["ring_wide"],
-                                ring_min=settings["ring_min"])
-        one, local = _tracing.trace_of(planes, row["_mask"], ring)
+    around = [_tracing.ring_of(row["_mask"], occupied, shape,
+                               ring_in=settings["ring_in"],
+                               ring_out=settings["ring_out"],
+                               ring_wide=settings["ring_wide"],
+                               ring_min=settings["ring_min"]) for row in kept]
+    measured = _tracing.traces_of(planes, [
+        (np.flatnonzero(row["_mask"]), np.flatnonzero(ring))
+        for row, ring in zip(kept, around)])
+    for row, ring, (one, local) in zip(kept, around, measured):
         rings[ring & (rings == 0)] = row["label"]
         row["ring_px"] = int(ring.sum())
         row["raw_mean"] = float(one.mean())

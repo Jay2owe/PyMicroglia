@@ -3,6 +3,7 @@ from ..measure.signal import DEFAULT_REPORTER_METRIC, LIGHT_MEASURES
 import numpy as np
 import pandas as pd
 from .. import workbench
+from .._workbench.ahead import ahead
 from ..measure.modules.rhythms import DEFAULTS as RHYTHM_DEFAULTS,_surrogate
 from .prepared import PreparedViews
 
@@ -28,7 +29,7 @@ def prepare(source,options):
     traces = combined[['hours', *metrics]].melt(id_vars='hours', var_name='channel', value_name='value').dropna(subset=['hours', 'value'])
     fits = workbench.estimate_grouped_rhythms(traces, group_columns=['channel'], value_column='value', params=rhythm_params, method=resolved['method'], significance_method=resolved['significance_method'], detrend=resolved['detrend'], detrend_window_hours=resolved['detrend_window_hours'], min_observations=resolved['min_observations'], correction=resolved['multiple_testing'], min_cycles=resolved['min_cycles'])
     generator = np.random.default_rng(20260825)
-    rows = []
+    rows, channels, null_fits = [], [], []
     for _, fitted in fits.iterrows():
         channel = str(fitted['channel'])
         trace = traces[traces['channel'].eq(channel)].sort_values('hours')
@@ -40,20 +41,24 @@ def prepare(source,options):
         detrended = workbench.detrend_trace(hours, values, rhythm_params, method=resolved['detrend'])
         detrended_values = np.asarray(detrended['values'], dtype=float)
         finite = np.isfinite(detrended_values)
-        null_amplitudes = []
-        for _ in range(50):
-            fake = _surrogate(detrended_values[finite], 'ar1', generator)
-            try:
-                null_fit = workbench.estimate_one(hours[finite], fake, rhythm_params, resolved['method'], detrend='none')
-            except ValueError:
-                continue
-            null_amplitude = null_fit.get('amplitude')
-            if null_amplitude is not None and np.isfinite(null_amplitude) and (scale > 0):
-                null_amplitudes.append(float(null_amplitude) / scale)
-        surrogate_amplitude = float(np.mean(null_amplitudes)) if null_amplitudes else np.nan
-        row = fitted.to_dict()
-        row.update({'kind': 'measurement' if channel == light else 'tracker', 'relative_fit_amplitude': relative_amplitude, 'surrogate_amplitude': surrogate_amplitude, 'excess': relative_amplitude - surrogate_amplitude, 'surrogate_count': len(null_amplitudes)})
-        rows.append(row)
+        fakes = [_surrogate(detrended_values[finite], 'ar1', generator) for _ in range(50)]
+        channels.append((fitted, channel, scale, relative_amplitude, hours[finite], fakes))
+        null_fits += [('estimate_one', (hours[finite], fake, rhythm_params, resolved['method']), {'detrend': 'none'}) for fake in fakes]
+    with ahead(null_fits):
+        for fitted, channel, scale, relative_amplitude, hours, fakes in channels:
+            null_amplitudes = []
+            for fake in fakes:
+                try:
+                    null_fit = workbench.estimate_one(hours, fake, rhythm_params, resolved['method'], detrend='none')
+                except ValueError:
+                    continue
+                null_amplitude = null_fit.get('amplitude')
+                if null_amplitude is not None and np.isfinite(null_amplitude) and (scale > 0):
+                    null_amplitudes.append(float(null_amplitude) / scale)
+            surrogate_amplitude = float(np.mean(null_amplitudes)) if null_amplitudes else np.nan
+            row = fitted.to_dict()
+            row.update({'kind': 'measurement' if channel == light else 'tracker', 'relative_fit_amplitude': relative_amplitude, 'surrogate_amplitude': surrogate_amplitude, 'excess': relative_amplitude - surrogate_amplitude, 'surrogate_count': len(null_amplitudes)})
+            rows.append(row)
     data = pd.DataFrame(rows)
     standard=[]
     for channel in metrics:

@@ -46,7 +46,7 @@ Zenodo record or lab copy. GitHub Pages and Read the Docs publish the guide from
    project's copies: refresh them from the template with a reason, or run the
    group's pytest commands from `architecture.yaml` directly and say so.
 3. The pinned dependency ranges must include the published versions used by
-   the checks. PyMicroglia 0.8.0 requires Auto-Organotypic 0.12 and Circadian
+   the checks. PyMicroglia 0.9.0 requires Auto-Organotypic 0.12 and Circadian
    Workbench 0.26.4 or later in 0.26. The cell analysis grids use the Circadian Workbench
    `analysis_grid` API. Verify the user-facing surfaces before widening either
    range.

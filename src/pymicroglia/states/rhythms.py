@@ -128,7 +128,7 @@ def analyse_rhythms(assignments, snapshots, changes, source, options, progress=N
     has_probability_variation = any(assignments[c].nunique() > 1 for c in state_trace_columns(assignments))
     workers = min(options.rhythm_workers, len(assignments[CELL].drop_duplicates()))
     pool = ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext(None)
-    with pool as executor:
+    with workbench.analysis_session(), pool as executor:
         if progress:
             progress(f"Fitting observed rhythm traces with {workers} worker process(es).")
         results = fit_traces(traces, settings, options.max_gap_hours, executor=executor)

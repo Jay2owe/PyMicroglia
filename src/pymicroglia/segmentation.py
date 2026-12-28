@@ -571,7 +571,8 @@ def stationarity(series, channel: int, peak, *, box: int = CENT_BOX,
     x0, x1 = max(0, peak[1] - box), min(width, peak[1] + box + 1)
 
     patches = np.stack([
-        np.asarray(series.frame(int(frame), channel), np.float32)[y0:y1, x0:x1]
+        np.asarray(np.asarray(series.frame(int(frame), channel))[y0:y1, x0:x1],
+                   np.float32)
         for frame in indices])
     patches = np.clip(patches - np.median(patches, axis=(1, 2), keepdims=True),
                       0, None)

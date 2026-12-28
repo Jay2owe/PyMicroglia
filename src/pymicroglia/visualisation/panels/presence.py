@@ -31,7 +31,7 @@ def persistence(ax,data,*,style=None,**options):
     t=data['table'];ax.pcolormesh(data['hours'],np.arange(len(data['identities'])),data['matrix'],cmap=ListedColormap([colour(c) for c in ['raw','dark','orange']]),vmin=0,vmax=2,shading='nearest')
     for label,rows in data['events'].groupby('event_label',sort=False):
         marker=rows.marker.iloc[0]
-        kwargs=dict(color=colour('dark')) if marker=='x' else dict(facecolors=colour('page'),edgecolors=colour('dark'))
+        kwargs=dict(color=colour('dark')) if marker=='x' else dict(facecolors=colour('white'),edgecolors=colour('dark'))
         ax.scatter(rows.hours,rows.row_position,marker=marker,label=label,**kwargs)
     ax.set(xlabel='Hours from recording start',ylabel='Cell, ordered by first appearance');ax.invert_yaxis()
     handles=[Patch(facecolor=colour(c),label=n) for n,c in zip(['Outside lifespan','Named','Temporary gap'],['raw','dark','orange'])]

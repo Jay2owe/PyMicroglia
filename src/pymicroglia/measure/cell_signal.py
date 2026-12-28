@@ -2,7 +2,8 @@
 import numpy as np
 import pandas as pd
 from .mask_io import paired, clock
-from .signal import (LIGHT_MEASURES, add_light_measures, bigger_outline_light, cell_background, centered_frame_mean,
+from .pieces import Pieces, frames_at_once, identities_in
+from .signal import (LIGHT_MEASURES, add_light_measures, bigger_outline_lights, cell_backgrounds, centered_frame_mean,
                      light_values)
 
 METHOD_VERSION = "2026-09-28-native-cell-signal-v1"
@@ -17,31 +18,24 @@ def analyse(raw, labels, *, source_frame_offset=0, frame_interval_h=.5, backgrou
     """
     offset, cadence = clock(source_frame_offset, frame_interval_h)
     raw, labels = paired(raw, labels, offset)
-    identities = [int(value) for value in np.unique(labels) if value]
+    identities = identities_in(labels)
     count = len(raw)
-    positions = {identity: index for index, identity in enumerate(identities)}
     signal = np.full((len(identities), count), np.nan)
     area = np.full_like(signal, np.nan)
     glow = np.full_like(signal, np.nan)
     bigger = np.full((3, *signal.shape), np.nan)
-    for index, mask in enumerate(labels):
-        yy, xx = np.nonzero(mask)
-        if not len(yy):
+    step = frames_at_once(labels.shape[1:])
+    for low in range(0, len(labels), step):
+        masks, images = np.asarray(labels[low:low + step]), raw[low + offset:low + offset + step]
+        cells = Pieces(masks)
+        if not cells.size:
             continue
-        values = mask[yy, xx]
-        order = np.argsort(values, kind="stable")
-        yy, xx, values = yy[order], xx[order], values[order]
-        starts = np.r_[0, np.flatnonzero(values[1:] != values[:-1]) + 1]
-        stops = np.r_[starts[1:], len(values)]
-        for start, stop in zip(starts, stops):
-            cell = positions[int(values[start])]
-            signal[cell, index + offset] = np.sum(raw[index + offset, yy[start:stop], xx[start:stop]], dtype=np.float64)
-            area[cell, index + offset] = stop - start
-            if background:
-                glow[cell, index + offset] = cell_background(mask, raw[index + offset], int(values[start]))
-                bigger[:, cell, index + offset] = bigger_outline_light(
-                    mask, raw[index + offset], int(values[start]),
-                    (slice(yy[start:stop].min(), yy[start:stop].max() + 1), slice(xx[start:stop].min(), xx[start:stop].max() + 1)))
+        row, column = np.searchsorted(identities, cells.label), cells.frame + low + offset
+        area[row, column] = cells.count
+        signal[row, column] = cells.native_totals(images)
+        if background:
+            glow[row, column] = cell_backgrounds(masks, images, cells)
+            bigger[:, row, column] = bigger_outline_lights(masks, images, cells)
     frames = np.arange(count)
     tables = []
     for identity, values, occupied, field, grown in zip(identities, signal, area, glow, bigger.swapaxes(0, 1)):

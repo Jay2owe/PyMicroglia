@@ -106,5 +106,7 @@ def execute(action, run, request, *, output_dir=None, only=None, presentation=No
         input_hashes=hashes, rhythm_params=inherited[0] if inherited else {}, **extra)
     root = Path(output_dir) if output_dir else Path(run) / "pipelines"
     target = run_folder(root, "", run_label or parsed.name, if_exists)
-    return module.run_request(resolved, paths, target.path, presentation=presentation,
-                              only=tuple(only) if only else None)
+    from ._page_workers import helpers
+    with helpers():
+        return module.run_request(resolved, paths, target.path, presentation=presentation,
+                                  only=tuple(only) if only else None)

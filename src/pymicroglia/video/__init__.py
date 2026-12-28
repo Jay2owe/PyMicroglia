@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..cell_display import DEFAULT_GREY
+from ._together import side_by_side
 from typing import Any, Sequence
 
 from auto_organotypic import conventions as _conventions
@@ -287,9 +288,10 @@ def three_channel_imaging(source, *, output_dir=None, output_name=None,
     # renderer read the current registry's map for each drawn channel, the
     # same entry the run's trace lines use.
     registry = _conventions.current()
-    reports = []
-    for suffix, channels, lut, filters, percentiles in specifications:
-        reports.append(stack_to_video(
+
+    def make(specification):
+        suffix, channels, lut, filters, percentiles = specification
+        return stack_to_video(
             path,
             output_name=f"{base}-{suffix}",
             channels=channels,
@@ -299,7 +301,11 @@ def three_channel_imaging(source, *, output_dir=None, output_name=None,
             auto_black_percentile=float(percentiles[0]),
             auto_white_percentile=float(percentiles[-1]),
             **common,
-        ))
+        )
+
+    # Each video reads the recording for itself and prepares it as decimals.
+    size = path.stat().st_size if path.is_file() else None
+    reports = side_by_side(make, specifications, bytes_each=None if size is None else 3 * size)
     return {
         "display_only": True,
         "luts_from": "conventions" if registry is not None else "explicit",

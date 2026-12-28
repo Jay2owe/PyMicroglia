@@ -136,13 +136,14 @@ def test_only_optional_imports_the_kit():
 
 
 def test_only_declared_hosts_launch_processes():
-    """Only the resource guard and the desktop companion can launch modules.
+    """Only the resource guard, the desktop companion and this package's own page helpers are launched.
 
     Shelling out to an engine would satisfy every check above while still making
     this package depend on a script it does not own.
     """
     hosts = {"pipelines/native_red_green.py": ("run", "auto_organotypic.resource_guard"),
-             "ui/desktop.py": ("Popen", "motion_edit.ui_cli")}
+             "ui/desktop.py": ("Popen", "motion_edit.ui_cli"),
+             "pipelines/_page_workers.py": ("Popen", "pymicroglia")}
     banned_modules = {"subprocess", "runpy"}
     offenders = []
     for path, tree in parsed():
@@ -168,6 +169,15 @@ def test_only_declared_hosts_launch_processes():
                                     and any(isinstance(t, ast.Name) and t.id == command.id for t in n.targets)]
                     assert isinstance(command, ast.List)
                     assert ast.unparse(command.elts[0]) == "sys.executable"
+                    if host[1] == "pymicroglia":  # a helper runs one line, which imports nothing but this package
+                        assert [ast.unparse(x) for x in command.elts[1:3]] == ["'-c'", "_BOOTSTRAP"]
+                        line, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+                                 and any(isinstance(t, ast.Name) and t.id == "_BOOTSTRAP" for t in n.targets)]
+                        used = {alias.name if isinstance(n, ast.Import) else n.module
+                                for n in ast.walk(ast.parse(line)) if isinstance(n, (ast.Import, ast.ImportFrom))
+                                for alias in n.names}
+                        assert used == {"pickle", "sys", "pymicroglia.pipelines._page_workers"}
+                        continue
                     assert [ast.literal_eval(x) for x in command.elts[1:3]] == ["-m", host[1]]
                     continue
                 if name in banned_modules:

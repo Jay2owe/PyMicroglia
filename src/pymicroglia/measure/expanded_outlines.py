@@ -8,6 +8,7 @@ from scipy.ndimage import distance_transform_edt
 from skimage.segmentation import expand_labels
 from .mask_io import paired, clock
 from .fixed_apertures import digest
+from .pieces import Pieces, identities_in, in_threads, nearest_other_cell, pixels_within, ring_pixels
 
 METHOD_VERSION = "2026-10-08-exclusive-expanded-outlines-v2"
 
@@ -24,13 +25,53 @@ def expand_frame(labels, margin_px=3., blocked=None):
     a = np.asarray(labels)
     if a.ndim != 2 or not np.issubdtype(a.dtype, np.integer) or a.min() < 0:
         raise ValueError("labels must be a nonnegative integer image")
-    out = expand_labels(a, distance=margin_px)
+    out = _spread(a, float(margin_px)) if margin_px <= 12 else expand_labels(a, distance=margin_px)
     if blocked is not None:
         blocked = np.asarray(blocked, dtype=bool)
         if blocked.shape != a.shape:
             raise ValueError("blocked foreground must match labels")
         out[blocked & (a == 0)] = 0
     return out
+
+
+def _spread(labels, margin):
+    """``skimage.segmentation.expand_labels`` for a short distance.
+
+    The nearest labelled pixel to an empty one always has an empty pixel beside
+    it, so only those are spread, furthest first so that nearer ones win. At
+    the same distance the library keeps the lower column and then the lower
+    row, so those are written last.
+    """
+    height, width = labels.shape
+    reach = int(np.floor(margin))
+    steps = sorted((dy * dy + dx * dx, -dx, -dy) for dy in range(-reach, reach + 1) for dx in range(-reach, reach + 1)
+                   if (dy or dx) and np.sqrt(float(dy * dy + dx * dx)) <= margin)
+    out = np.zeros((height + 2 * reach, width + 2 * reach), labels.dtype)
+    if reach:
+        framed = np.pad(labels, 1, mode="edge")
+        beside = ((framed[:-2, 1:-1] == 0) | (framed[2:, 1:-1] == 0)
+                  | (framed[1:-1, :-2] == 0) | (framed[1:-1, 2:] == 0)) & (labels != 0)
+        y, x = np.nonzero(beside)
+        value = labels[y, x]
+        at = (y + reach) * out.shape[1] + x + reach
+        flat = out.reshape(-1)
+        for _, left, up in reversed(steps):
+            flat[at - up * out.shape[1] - left] = value
+        out = out[reach:reach + height, reach:reach + width]
+    return np.where(labels != 0, labels, out).astype(labels.dtype, copy=False)
+
+
+def check_options(margin_px, background_inner_px, background_outer_px, min_background_px, background_statistic):
+    """Refuse settings the measurement cannot use, even when all frames are empty."""
+    if background_statistic not in {"mean", "median"}:
+        raise ValueError("background_statistic must be mean or median")
+    if not (np.isfinite(background_inner_px) and np.isfinite(background_outer_px)
+            and 0 <= background_inner_px < background_outer_px):
+        raise ValueError("background radii require 0 <= inner < outer")
+    if isinstance(min_background_px, bool) or int(min_background_px) != min_background_px or min_background_px < 1:
+        raise ValueError("min_background_px must be a positive integer")
+    if not np.isfinite(margin_px) or margin_px < 0:
+        raise ValueError("margin_px must be finite and nonnegative")
 
 
 def analyse(raw, labels, *, identities=(), source_frame_offset=0,
@@ -44,18 +85,9 @@ def analyse(raw, labels, *, identities=(), source_frame_offset=0,
     negative corrected totals are retained. No temporal or image filtering.
     """
     offset, cadence = clock(source_frame_offset, frame_interval_h)
-    if background_statistic not in {"mean", "median"}:
-        raise ValueError("background_statistic must be mean or median")
-    if not (np.isfinite(background_inner_px) and np.isfinite(background_outer_px)
-            and 0 <= background_inner_px < background_outer_px):
-        raise ValueError("background radii require 0 <= inner < outer")
-    if isinstance(min_background_px, bool) or int(min_background_px) != min_background_px or min_background_px < 1:
-        raise ValueError("min_background_px must be a positive integer")
-    # Validate margin even when all frames are empty.
-    if not np.isfinite(margin_px) or margin_px < 0:
-        raise ValueError("margin_px must be finite and nonnegative")
+    check_options(margin_px, background_inner_px, background_outer_px, min_background_px, background_statistic)
     raw, labels = paired(raw, labels, offset)
-    available = set(int(i) for i in np.unique(labels) if i)
+    available = set(identities_in(labels))
     chosen = tuple(dict.fromkeys(map(int, identities))) or tuple(sorted(available))
     if not chosen or set(chosen) - available:
         raise ValueError("identities must name existing saved cells")
@@ -64,56 +96,122 @@ def analyse(raw, labels, *, identities=(), source_frame_offset=0,
         if blocked.shape != labels.shape:
             raise ValueError("blocked stack must match labels")
     expanded = np.zeros_like(labels)
-    rows = []
-    for source_frame in range(len(raw)):
-        index = source_frame - offset
-        a = labels[index] if 0 <= index < len(labels) else np.zeros(labels.shape[1:], labels.dtype)
-        obstacle = blocked[index] if blocked is not None and 0 <= index < len(labels) else None
-        grown = expand_frame(a, margin_px, obstacle)
-        if 0 <= index < len(labels):
-            expanded[index] = grown
-        pixels = np.asarray(raw[source_frame], dtype=float)
-        for identity in chosen:
-            own = a == identity
-            mask = grown == identity
-            row = dict(identity=identity, source_frame_index=source_frame,
-                       frame_index=index, hours=source_frame * cadence,
-                       mask_present=bool(own.any()), area_px=np.nan,
-                       expanded_area_px=np.nan, integrated_density=np.nan,
-                       expanded_integrated_density=np.nan,
-                       background_median=np.nan, background_per_pixel=np.nan,
-                       background_statistic=background_statistic, background_px=0,
-                       corrected_expanded_integrated_density=np.nan,
-                       clipped_expansion_px=0, nearest_other_px=np.nan,
-                       edge_limited=False, status="missing_mask")
-            if own.any():
-                distance = distance_transform_edt(~own)
-                desired = distance <= margin_px
-                other = (a > 0) & ~own
-                clearance = float(distance_transform_edt(~other)[own].min()) if other.any() else np.inf
-                ring = background_mask(grown, identity, background_inner_px,
-                                       background_outer_px, obstacle)
-                finite_ring = ring & np.isfinite(pixels)
-                n = int(finite_ring.sum())
-                background = float(getattr(np, background_statistic)(pixels[finite_ring])) if n >= min_background_px else np.nan
-                original_total = float(pixels[own].sum()) if np.isfinite(pixels[own]).all() else np.nan
-                total = float(pixels[mask].sum()) if np.isfinite(pixels[mask]).all() else np.nan
-                yy, xx = np.nonzero(own)
-                edge = min(yy.min(), xx.min(), a.shape[0]-1-yy.max(), a.shape[1]-1-xx.max())
-                row.update(area_px=int(own.sum()), expanded_area_px=int(mask.sum()),
-                           integrated_density=original_total, expanded_integrated_density=total,
-                           background_median=float(np.median(pixels[finite_ring])) if n >= min_background_px else np.nan,
-                           background_per_pixel=background, background_statistic=background_statistic, background_px=n,
-                           corrected_expanded_integrated_density=total-background*mask.sum(),
-                           clipped_expansion_px=int((desired & ~mask).sum()),
-                           nearest_other_px=clearance, edge_limited=bool(edge < margin_px),
-                           status="invalid_signal" if not np.isfinite(total) else
-                                  "insufficient_background" if not np.isfinite(background) else "ok")
-            rows.append(row)
-    return dict(table=pd.DataFrame(rows), expanded_labels=expanded,
+    # Label frames that have an image beside them, and those images.
+    low, high = max(0, -offset), min(len(labels), len(raw) - offset)
+    if low < high:
+        seen, images = labels[low:high], raw[low + offset:high + offset]
+        obstacles = blocked[low:high] if blocked is not None else None
+        expand_frames(seen, margin_px, obstacles, expanded[low:high])
+        found = cells_light(images, seen, obstacles, expanded[low:high], margin_px, background_inner_px,
+                            background_outer_px, min_background_px, background_statistic)
+    else:
+        found = {}
+    table = cells_table(found, chosen, len(raw), offset, low, cadence, background_statistic)
+    return dict(table=table, expanded_labels=expanded,
                 identities=chosen, source_frame_offset=offset, frame_interval_h=cadence,
                 margin_px=float(margin_px), background_statistic=background_statistic, background_inner_px=float(background_inner_px),
                 background_outer_px=float(background_outer_px), min_background_px=int(min_background_px))
+
+
+def expand_frames(labels, margin_px, blocked, out):
+    """:func:`expand_frame` of every frame, into ``out``."""
+    def enlarge(index):
+        out[index] = expand_frame(labels[index], margin_px, blocked[index] if blocked is not None else None)
+    in_threads(enlarge, range(len(labels)))
+    return out
+
+
+def grown_light(images, bigger, blocked=None, *, inner=4., outer=12., minimum=25, statistic="mean"):
+    """Total light and local background per pixel of every enlarged cell.
+
+    ``bigger`` is the :class:`~.pieces.Pieces` of the enlarged outlines of ``images``.
+    """
+    grown = bigger.labels
+    empty = np.empty(grown.shape, dtype=bool)
+
+    def free(index):
+        empty[index] = (grown[index] == 0) & np.isfinite(np.asarray(images[index], dtype=float))
+        if blocked is not None:
+            empty[index] &= ~blocked[index]
+
+    in_threads(free, range(len(grown)))
+    middle, background = np.full(bigger.size, np.nan), np.full(bigger.size, np.nan)
+    background_px = np.zeros(bigger.size, dtype=np.int64)
+    for chosen, sizes, ring in ring_pixels(bigger, empty, images, inner, outer):
+        background_px[chosen] = sizes
+        ends = np.cumsum(sizes)
+        enough = sizes >= minimum
+        for index, start, stop in zip(chosen[enough].tolist(), (ends - sizes)[enough].tolist(), ends[enough].tolist()):
+            middle[index] = np.median(ring[start:stop])
+            background[index] = middle[index] if statistic == "median" else np.mean(ring[start:stop])
+    with np.errstate(invalid="ignore", over="ignore"):
+        total = bigger.totals(images)
+    return dict(expanded_area_px=bigger.count, expanded_integrated_density=total, background_median=middle,
+                background_per_pixel=background, background_px=background_px)
+
+
+def cells_light(images, labels, blocked, grown, margin_px, inner, outer, minimum, statistic):
+    """Every column of the table for every cell of every frame; ``grown`` is already enlarged."""
+    # Every original pixel is kept, so the enlarged cells are the same cells in
+    # the same order.
+    cells, bigger = Pieces(labels), Pieces(grown)
+    if not cells.size:
+        return {}
+    height, width = cells.shape
+    edge = np.minimum.reduce([cells.y0, cells.x0, height - cells.y1, width - cells.x1])
+    light = grown_light(images, bigger, blocked, inner=inner, outer=outer, minimum=minimum, statistic=statistic)
+    total, background = light["expanded_integrated_density"], light["background_per_pixel"]
+    with np.errstate(invalid="ignore", over="ignore"):
+        original = cells.totals(images)
+        corrected = total - background * bigger.count
+    return dict(
+        light, frame=cells.frame, label=cells.label, area_px=cells.count, integrated_density=original,
+        corrected_expanded_integrated_density=corrected,
+        clipped_expansion_px=pixels_within(cells, float(margin_px)) - bigger.count,
+        nearest_other_px=nearest_other_cell(cells), edge_limited=edge < margin_px,
+        status=np.where(~np.isfinite(total), "invalid_signal",
+                        np.where(~np.isfinite(background), "insufficient_background", "ok")).astype(object))
+
+
+def cells_table(found, chosen, frames, offset, first, cadence, statistic):
+    """One row per image and chosen cell, blank where the cell is absent."""
+    chosen = np.asarray(chosen, dtype=np.int64)
+    place = np.full((frames, len(chosen)), -1, dtype=np.int64)
+    if found:
+        order = np.argsort(chosen)
+        at = np.searchsorted(chosen[order], found["label"])
+        mine = at < len(chosen)
+        mine[mine] = chosen[order][at[mine]] == found["label"][mine]
+        place[found["frame"][mine] + first + offset, order[at[mine]]] = np.flatnonzero(mine)
+    place = place.reshape(-1)
+    present = place >= 0
+
+    def filled(name, blank, whole=False):
+        out = np.full(len(place), blank, dtype=np.int64 if whole and blank == 0 else np.float64)
+        if found:
+            out[present] = found[name][place[present]]
+        return out
+
+    source = np.repeat(np.arange(frames), len(chosen))
+    status = np.full(len(place), "missing_mask", dtype=object)
+    if found:
+        status[present] = found["status"][place[present]]
+    blank = np.nan
+    return pd.DataFrame(dict(
+        identity=np.tile(chosen, frames), source_frame_index=source, frame_index=source - offset,
+        hours=source * cadence, mask_present=present,
+        area_px=filled("area_px", 0 if present.all() else blank, True),
+        expanded_area_px=filled("expanded_area_px", 0 if present.all() else blank, True),
+        integrated_density=filled("integrated_density", blank),
+        expanded_integrated_density=filled("expanded_integrated_density", blank),
+        background_median=filled("background_median", blank),
+        background_per_pixel=filled("background_per_pixel", blank),
+        background_statistic=np.full(len(place), statistic, dtype=object),
+        background_px=filled("background_px", 0, True),
+        corrected_expanded_integrated_density=filled("corrected_expanded_integrated_density", blank),
+        clipped_expansion_px=filled("clipped_expansion_px", 0, True),
+        nearest_other_px=filled("nearest_other_px", blank),
+        edge_limited=filled("edge_limited", 0, True).astype(bool), status=status))
 
 
 def background_mask(expanded, identity, inner=4., outer=12., blocked=None):

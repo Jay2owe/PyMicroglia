@@ -92,7 +92,9 @@ def run_recorded(action: str, *, claim: str = "", output_roots=(),
         call_params = dict(params)
         if "claim" in inspect.signature(function).parameters:
             call_params["claim"] = claim
-        with _analysis_scope(action, call_params):
+        from . import store
+        index_once = getattr(store.manifest, "batch_updates", nullcontext)
+        with _analysis_scope(action, call_params), index_once():
             run.result = function(**call_params)
     return {"result": run.result, "record": dict(run.record),
             "recorded": bool(run.recorded),

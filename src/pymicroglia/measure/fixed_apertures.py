@@ -57,6 +57,70 @@ def sample(frame: np.ndarray, y: float, x: float, offsets: np.ndarray) -> dict:
     return result
 
 
+def sample_many(frame: np.ndarray, centres: np.ndarray, stencils: list) -> dict:
+    """:func:`sample` for many apertures of one frame, as columns, plus where each lies.
+
+    ``points`` holds every aperture's sampling positions in turn, ``ends`` where
+    each aperture's positions stop.
+    """
+    area = np.array([len(stencil) for stencil in stencils], dtype=np.int64)
+    ends = np.cumsum(area)
+    points = np.concatenate(stencils) + np.repeat(centres, area, axis=0)
+    height, width = frame.shape
+    first = ends - area
+    finite = np.logical_and.reduceat(np.isfinite(points).all(axis=1), first)
+    y, x = points[:, 0], points[:, 1]
+    with np.errstate(invalid='ignore'):
+        inside = np.logical_and.reduceat((y >= 0) & (x >= 0) & (y <= height - 1) & (x <= width - 1), first)
+    ok = finite & inside
+    status = np.where(~finite, 'missing_centroid', 'outside_field').astype(object)
+    mean, total = np.full(len(area), np.nan), np.full(len(area), np.nan)
+    if ok.any():
+        values = np.full(len(points), np.nan)
+        used = np.repeat(ok, area)
+        values[used] = map_coordinates(np.asarray(frame, dtype=float), points[used].T,
+                                       order=1, mode='constant', cval=np.nan, prefilter=False)
+        good = ok & np.logical_and.reduceat(np.isfinite(values), first)
+        status[ok], status[good] = 'invalid_pixels', 'ok'
+        for index in np.flatnonzero(good).tolist():
+            total[index] = values[first[index]:ends[index]].sum()
+        mean[good] = total[good] / area[good]
+    return dict(aperture_area_px=area, signal_mean=mean, integrated_density=total, status=status,
+                points=points, ends=ends)
+
+
+def mask_shares(labels: np.ndarray, components: np.ndarray, points: np.ndarray, ends: np.ndarray, chosen: np.ndarray):
+    """Share of each chosen aperture on its own mask, and on any other cell's.
+
+    The bilinear weights and their order of addition are those of
+    ``map_coordinates(..., order=1)`` applied to a zero/one image.
+    """
+    own_share, other_share = np.full(len(ends), np.nan), np.full(len(ends), np.nan)
+    if not len(chosen):
+        return own_share, other_share
+    first = np.append(0, ends[:-1])
+    at = np.concatenate([np.arange(first[k], ends[k]) for k in chosen])
+    wanted = np.repeat(components[chosen], ends[chosen] - first[chosen])
+    y, x = points[at, 0], points[at, 1]
+    row, col = np.floor(y), np.floor(x)
+    down, right = y - row, x - col
+    row, col = row.astype(np.int64), col.astype(np.int64)
+    height, width = labels.shape
+    own, other = np.zeros(len(at)), np.zeros(len(at))
+    # A position on the last row or column has no weight beyond it.
+    for r, wy in ((row, 1. - down), (np.minimum(row + 1, height - 1), down)):
+        for c, wx in ((col, 1. - right), (np.minimum(col + 1, width - 1), right)):
+            here = labels[r, c]
+            weight = wy * wx
+            mine = here == wanted
+            own += np.where(mine, weight, 0.)
+            other += np.where((here > 0) & ~mine, weight, 0.)
+    stop = np.cumsum(ends[chosen] - first[chosen]).tolist()
+    for k, a, b in zip(chosen.tolist(), [0, *stop[:-1]], stop):
+        own_share[k], other_share[k] = own[a:b].mean(), other[a:b].mean()
+    return own_share, other_share
+
+
 def digest(path):
     h = hashlib.sha256()
     with Path(path).open('rb') as stream:
@@ -100,33 +164,51 @@ def measure(movies, *, output_dir, shapes=('circle',), area_fraction=1., raw_sca
             maskpath = Path(movie['masks']).resolve()
             masks = tifffile.TiffFile(maskpath)
             inputs.append(dict(path=str(maskpath),sha256=digest(maskpath)))
-        rows=[]
+        # One output row per centroid and shape, in frame order.
+        order = np.argsort(c.frame_index.to_numpy(), kind='stable')
+        order = order[:int(c.frame_index.notna().sum())]
+        c = c.iloc[order]
+        frames = c.frame_index.to_numpy()
+        identities = [int(v) for v in c.identity]
+        centres = np.column_stack([c.centroid_y_px.to_numpy(float), c.centroid_x_px.to_numpy(float)])
+        component = (c['qc_component'] if 'qc_component' in c else c['component'] if 'component' in c
+                     else pd.Series(0, index=c.index)).to_numpy()
+        parts = []
         try:
             with tifffile.TiffFile(raw) as tf:
                 pages=tf.series[0].pages
                 if c.frame_index.min()<0 or c.frame_index.max()>=len(pages):
                     raise ValueError('Centroid frame index outside source')
-                for frame, group in c.groupby('frame_index',sort=True):
-                    pixels=pages[int(frame)].asarray().astype(np.float32)*raw_scale
-                    labels=masks.series[0].pages[int(frame)].asarray() if masks else None
+                cuts = np.flatnonzero(np.diff(frames)) + 1
+                for low, high in zip([0, *cuts.tolist()], [*cuts.tolist(), len(frames)]):
+                    if low == high: continue
+                    frame=int(frames[low])
+                    pixels=pages[frame].asarray().astype(np.float32)*raw_scale
+                    labels=masks.series[0].pages[frame].asarray() if masks else None
                     if labels is not None and labels.shape!=pixels.shape: raise ValueError('Masks and raw differ in shape')
-                    for row in group.to_dict('records'):
-                        identity=int(row['identity']);y=row['centroid_y_px'];x=row['centroid_x_px']
-                        for shape in shapes:
-                            stencil=offsets[identity,shape];measured=sample(pixels,y,x,stencil)
-                            qc=dict(own_mask_fraction=np.nan,other_foreground_fraction=np.nan)
-                            component=row.get('qc_component',row.get('component',0))
-                            if labels is not None and measured['status']=='ok' and component>0:
-                                coords=(stencil+[y,x]).T;component=int(component)
-                                own=map_coordinates((labels==component).astype(float),coords,order=1,prefilter=False)
-                                other=map_coordinates(((labels>0)&(labels!=component)).astype(float),coords,order=1,prefilter=False)
-                                qc.update(own_mask_fraction=float(own.mean()),other_foreground_fraction=float(other.mean()))
-                            rows.append(dict(stem=movie['stem'],identity=identity,frame_index=int(frame),
-                                hours=row['hours'],shape=shape,reference_mask_area_px=float(reference.loc[identity]),
-                                area_fraction=area_fraction,centroid_y_px=y,centroid_x_px=x,**measured,**qc))
+                    found=sample_many(pixels, np.repeat(centres[low:high], len(shapes), axis=0),
+                                      [offsets[identity,shape] for identity in identities[low:high] for shape in shapes])
+                    points,ends=found.pop('points'),found.pop('ends')
+                    own=other=np.full(len(ends),np.nan)
+                    if labels is not None:
+                        part=np.repeat(component[low:high],len(shapes))
+                        checked=np.flatnonzero((found['status']=='ok')&(part>0))
+                        whole=np.zeros(len(part),np.int64);whole[checked]=part[checked].astype(np.int64)
+                        own,other=mask_shares(labels,whole,points,ends,checked)
+                    parts.append(dict(found,own_mask_fraction=own,other_foreground_fraction=other))
         finally:
             if masks: masks.close()
-        table=pd.DataFrame(rows);table['integrated_density_mean3']=np.nan
+        each=len(shapes)
+        table=pd.DataFrame(dict(
+            stem=movie['stem'],identity=np.repeat(np.array(identities,dtype=np.int64),each),
+            frame_index=np.repeat(frames.astype(np.int64),each),hours=np.repeat(c.hours.to_numpy(),each),
+            shape=np.tile(np.array(shapes,dtype=object),len(c)),
+            reference_mask_area_px=np.repeat(reference.reindex(c.identity).to_numpy(float),each),
+            area_fraction=area_fraction,centroid_y_px=np.repeat(c.centroid_y_px.to_numpy(),each),
+            centroid_x_px=np.repeat(c.centroid_x_px.to_numpy(),each),
+            **{name:np.concatenate([part[name] for part in parts]) for name in
+               ('aperture_area_px','signal_mean','integrated_density','status','own_mask_fraction','other_foreground_fraction')}))
+        table['integrated_density_mean3']=np.nan
         for _,indices in table.groupby(['identity','shape']).groups.items():
             ordered=table.loc[indices].sort_values('frame_index')
             table.loc[ordered.index,'integrated_density_mean3']=centered_frame_mean(

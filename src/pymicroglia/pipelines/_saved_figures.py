@@ -2,6 +2,8 @@
 from pathlib import Path
 import importlib
 
+from ._page_workers import Pages
+
 
 def table_name(master, kind, exists):
     """Resolve a current flat table or its historical name without duplicating it."""
@@ -18,14 +20,15 @@ def render_items(context, run, items, sources):
     from pymicroglia.visualisation.figures import get_figure
     from pymicroglia.figure_tables.pipeline_inputs import SavedInputs
     context.output.mkdir(parents=True,exist_ok=True)
-    for item in items:
-        spec=get_figure(item["figure"])
-        inputs=SavedInputs(run=run,spec=spec,item=item["name"],options=item["options"],binding=item["pipeline"])
-        module,function=spec.prepare.split(":")
-        page=getattr(importlib.import_module(module),function)(inputs)
-        page_sources=set(map(Path,sources)) | set(inputs.sources.values()) | set(map(Path,page.producer_sources.values()))
-        save_page(page,context.output,item["name"],sources=sorted(page_sources),
-                  settings={**item["options"],"binding":item["pipeline"],"text":item.get("text",{})},claim=spec.claim)
+    with Pages() as pages:
+        for item in items:
+            spec=get_figure(item["figure"])
+            inputs=SavedInputs(run=run,spec=spec,item=item["name"],options=item["options"],binding=item["pipeline"])
+            module,function=spec.prepare.split(":")
+            page=getattr(importlib.import_module(module),function)(inputs)
+            page_sources=set(map(Path,sources)) | set(inputs.sources.values()) | set(map(Path,page.producer_sources.values()))
+            pages.save(page,context.output,item["name"],sources=sorted(page_sources),
+                       settings={**item["options"],"binding":item["pipeline"],"text":item.get("text",{})},claim=spec.claim)
     return {"masters":[item["name"]+".svg" for item in items],
             "check_output":"Validated rendered figures and their embedded tables",
             "registration_output":"Recorded in the shared artefact ledger"}
@@ -64,14 +67,13 @@ def save_page(page, output, name, *, sources, settings, claim, output_formats=('
 
 def save_auxiliary(tables,output,name,sources,settings):
     """Write each supporting table once and reference it in the folder ledger."""
-    from pymicroglia import store, __version__
+    from pymicroglia.visualisation._ledger import supporting
     for key, table in tables.items():
         if Path(key).name != key or not key.endswith('.csv'):
             raise ValueError('Supporting tables require a plain CSV filename')
         path = Path(output) / (name + '_' + key)
         table.to_csv(path,index=False)
-        store.claim('figure',store.collection(sources),{**settings,'table':key},
-                    path=path,display_only=True,method_version=__version__)
+        supporting(path,key=key,sources=sources,settings=settings)
 
 
 def draw_batch(context, *, slug, options, aliases, data, cache_name, sources,
@@ -102,18 +104,19 @@ def draw_batch(context, *, slug, options, aliases, data, cache_name, sources,
                    *(saved.artifact(ref.name) for saved in context.dependencies.values()
                      for ref in saved.outcome.artifacts)}
     specs = load()
-    for i,item in enumerate(items):
-        spec = specs[item["figure"].replace("-","_")]
-        choices = {o.name:o.default for o in spec.options}
-        choices.update(item["options"])
-        inputs = SavedInputs(run=run,spec=spec,item=item["name"],options=choices,
-                             binding=binding,cached={cache_name:data})
-        module,function = spec.prepare.split(":")
-        page = getattr(importlib.import_module(module),function)(inputs)
-        page_sources = all_sources | set(inputs.sources.values()) | set(map(Path,page.producer_sources.values()))
-        save_page(page,context.output,item["name"],sources=sorted(page_sources),
-                  settings={**choices,"binding":binding,"grammar":grammar,"text":text},
-                  claim=figure_claims[i] if figure_claims else claim)
+    with Pages() as pages:
+        for i,item in enumerate(items):
+            spec = specs[item["figure"].replace("-","_")]
+            choices = {o.name:o.default for o in spec.options}
+            choices.update(item["options"])
+            inputs = SavedInputs(run=run,spec=spec,item=item["name"],options=choices,
+                                 binding=binding,cached={cache_name:data})
+            module,function = spec.prepare.split(":")
+            page = getattr(importlib.import_module(module),function)(inputs)
+            page_sources = all_sources | set(inputs.sources.values()) | set(map(Path,page.producer_sources.values()))
+            pages.save(page,context.output,item["name"],sources=sorted(page_sources),
+                       settings={**choices,"binding":binding,"grammar":grammar,"text":text},
+                       claim=figure_claims[i] if figure_claims else claim)
     return {"masters":[item["name"]+".svg" for item in items],
             "check_output":"ReproFig validated each figure and its embedded table",
             "registration_output":"Recorded in the shared artefact ledger"}

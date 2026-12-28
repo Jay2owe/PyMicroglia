@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy import ndimage as ndi
 
 from pymicroglia.measure.fields import longest_run as _longest_run
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
+from pymicroglia.measure.pieces import in_threads, pieces_of
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
 METHOD_VERSION = "2026-09-21-contacts-v1"
@@ -59,6 +59,116 @@ WRITES = (
 )
 
 
+def _touching(frame_index: int, frame: np.ndarray, spots: list[tuple], dilations: list[int],
+              minimum: int, context: MeasurementContext) -> list[dict]:
+    """Every pair of cells in one frame whose outlines come within reach of each other.
+
+    ``spots`` holds one ``(identities, y, x, owner, image)`` group for the cells
+    and, when asked for, one for the foreground nobody claimed. Only outline
+    pixels are looked from: the closest approach of two cells always starts at
+    one, so no pair is missed, and what each pixel can see is a small window.
+    """
+    widest = max(dilations)
+    images = [np.pad(image.astype(np.uint8) if image.dtype == bool else image, widest) for *_, image in spots]
+    names = np.concatenate([identities for identities, *_ in spots])
+    n = len(names)
+    if n < 2:
+        return []
+    # Position in ``names`` for a label read off a padded image, or -1.
+    lookup = np.full(int(names.max()) + 2, -1, dtype=np.int64)
+    lookup[spots[0][0]] = np.arange(len(spots[0][0]))
+    centres = np.empty((n, 2))
+    boundary = np.zeros(n, dtype=np.int64)
+    overlap = np.zeros((n, n), dtype=np.int64) if len(spots) > 1 else None
+    base, looked, seen = 0, 0, [[] for _ in dilations]
+    for group, (identities, y, x, owner, _) in enumerate(spots):
+        size = len(identities)
+        counts = np.bincount(owner, minlength=size)
+        with np.errstate(invalid="ignore"):
+            centres[base:base + size, 0] = np.bincount(owner, weights=y, minlength=size) / counts
+            centres[base:base + size, 1] = np.bincount(owner, weights=x, minlength=size) / counts
+        own = images[group]
+        at = (y.astype(np.int64) + widest) * own.shape[1] + x + widest
+        flat = own.reshape(-1)
+        value = flat[at]
+        # A pixel is on the outline when any of its eight neighbours is not the
+        # same cell; outside the image counts as not the same cell.
+        edge = np.zeros(len(at), dtype=bool)
+        for step in (1, -1, own.shape[1], -own.shape[1], own.shape[1] + 1, own.shape[1] - 1,
+                     -own.shape[1] + 1, -own.shape[1] - 1):
+            edge |= flat[at + step] != value
+        rim, rim_owner = at[edge], owner[edge] + base
+        boundary[base:base + size] = np.bincount(owner[edge], minlength=size)
+        numbers = np.arange(looked, looked + len(rim))
+        looked += len(rim)
+        for other, image in enumerate(images):
+            other_flat = image.reshape(-1)
+            for dy in range(-widest, widest + 1):
+                for dx in range(-widest, widest + 1):
+                    if group == other and dy == dx == 0:
+                        continue
+                    found = other_flat[rim + dy * own.shape[1] + dx]
+                    there = np.flatnonzero(found)
+                    if not len(there):
+                        continue
+                    target = lookup[found[there]] if other == 0 else np.full(len(there), n - 1)
+                    differs = target != rim_owner[there]
+                    if not differs.any():
+                        continue
+                    hit = np.stack([numbers[there[differs]], rim_owner[there[differs]], target[differs]], axis=1)
+                    for slot, dilation in enumerate(dilations):
+                        if max(abs(dy), abs(dx)) <= dilation:
+                            seen[slot].append(hit)
+        if group:
+            under = images[0].reshape(-1)[at]
+            inside = lookup[under[under > 0]]
+            covered = np.bincount(inside, minlength=n)
+            overlap[:, n - 1] += covered
+            overlap[n - 1, :] += covered
+        base += size
+
+    rows: list[dict] = []
+    # The unclaimed foreground is numbered 0, ahead of every cell.
+    rank = np.argsort(np.argsort(names, kind="stable"))
+    hours = context.scale.hours(frame_index + context.source_frame_offset)
+    for dilation, hits in zip(dilations, seen):
+        table = np.zeros((n, n), dtype=np.int64)
+        if hits:
+            hits = np.concatenate(hits)
+            key = np.unique(hits[:, 0] * (n * n) + hits[:, 1] * n + hits[:, 2]) if len(hits) else hits
+            table = np.bincount(key % (n * n), minlength=n * n).reshape(n, n)
+        near = (table > 0) | (table.T > 0)
+        if overlap is not None:
+            near |= overlap > 0
+        pairs = [(a, b) if rank[a] < rank[b] else (b, a) for a, b in zip(*np.nonzero(np.triu(near, 1)))]
+        for a, b in sorted(pairs, key=lambda pair: (rank[pair[0]], rank[pair[1]])):
+            contact_a_px, contact_b_px = int(table[a, b]), int(table[b, a])
+            shared = max(contact_a_px, contact_b_px)
+            if shared < minimum:
+                continue
+            boundary_a, boundary_b = int(boundary[a]), int(boundary[b])
+            distance_px = float(np.linalg.norm(centres[a] - centres[b]))
+            rows.append(
+                {
+                    "identity_a": int(names[a]),
+                    "identity_b": int(names[b]),
+                    "frame_index": frame_index,
+                    "hours": hours,
+                    "dilation_px": dilation,
+                    "shared_boundary_px": shared,
+                    "centroid_distance": context.scale.length(distance_px),
+                    "overlap_px": int(overlap[a, b]) if overlap is not None else 0,
+                    "boundary_share_a": float(contact_a_px / boundary_a) if boundary_a else np.nan,
+                    "boundary_share_b": float(contact_b_px / boundary_b) if boundary_b else np.nan,
+                    # Accepted handoff events are not present in the
+                    # image-only context. The explicit false column is
+                    # retained so a later join can flag, never drop, them.
+                    "handoff_coincident": False,
+                }
+            )
+    return rows
+
+
 @measurement(
     name="contacts",
     description="Identity pairs sharing a boundary in each frame and over the recording",
@@ -74,70 +184,24 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     if any(value < 1 for value in dilations):
         raise ValueError("contacts dilation_px must be one or more positive integers")
     minimum = int(params["min_shared_boundary_px"])
-    rows: list[dict] = []
+    pieces = pieces_of(context)
+    with_unclaimed = bool(params["include_unclaimed"]) and context.unclaimed is not None
 
-    for frame_index in range(context.n_frames):
-        frame = context.labels[frame_index]
-        masks: dict[int, np.ndarray] = {
-            int(identity): frame == identity for identity in np.unique(frame) if identity
-        }
-        if bool(params["include_unclaimed"]) and context.unclaimed is not None:
-            masks[0] = context.unclaimed[frame_index] > 0
-        identities = sorted(masks)
-        boundaries = {
-            identity: mask & ~ndi.binary_erosion(mask, structure=np.ones((3, 3), dtype=bool))
-            for identity, mask in masks.items()
-        }
-        centres = {identity: np.asarray(ndi.center_of_mass(mask), dtype=float) for identity, mask in masks.items()}
-        for dilation in dilations:
-            # Connectivity two expands to a full (2*dilation+1) square. A
-            # maximum filter on booleans computes the same union, including
-            # zero padding at the field edge, without scanning a dense kernel.
-            expanded = {
-                identity: ndi.maximum_filter(mask, size=2*dilation+1, mode="constant", cval=0)
-                for identity, mask in masks.items()
-            }
-            # Ask the dilated masks which labels they can actually reach before
-            # computing shared boundaries.  A field with 80 cells has 3,160
-            # possible pairs but only tens of neighbours; testing every full-
-            # frame boolean pair made runtime grow with empty space.
-            candidates: set[tuple[int, int]] = set()
-            for identity, reached in expanded.items():
-                for neighbour in (int(value) for value in np.unique(frame[reached]) if value):
-                    if neighbour != identity and neighbour in masks:
-                        candidates.add(tuple(sorted((identity, neighbour))))
-                if 0 in masks and identity != 0 and np.any(reached & masks[0]):
-                    candidates.add((0, identity))
+    def one_frame(frame_index: int) -> list[dict]:
+        first, last = np.searchsorted(pieces.frame, (frame_index, frame_index + 1))
+        frame = np.asarray(context.labels[frame_index])
+        identities = pieces.label[first:last]
+        own = slice(pieces.start[first], pieces.start[last - 1] + pieces.count[last - 1]) if last > first \
+            else slice(0, 0)
+        spots = [(identities, pieces.y[own], pieces.x[own],
+                  np.repeat(np.arange(last - first), pieces.count[first:last]), frame)]
+        if with_unclaimed:
+            loose = context.unclaimed[frame_index] > 0
+            y, x = np.nonzero(loose)
+            spots.append((np.zeros(1, dtype=np.int64), y, x, np.zeros(len(y), dtype=np.int64), loose))
+        return _touching(frame_index, frame, spots, dilations, minimum, context)
 
-            for identity_a, identity_b in sorted(candidates):
-                contact_a = boundaries[identity_a] & expanded[identity_b]
-                contact_b = boundaries[identity_b] & expanded[identity_a]
-                contact_a_px = int(contact_a.sum())
-                contact_b_px = int(contact_b.sum())
-                shared = max(contact_a_px, contact_b_px)
-                if shared < minimum:
-                    continue
-                boundary_a = int(boundaries[identity_a].sum())
-                boundary_b = int(boundaries[identity_b].sum())
-                distance_px = float(np.linalg.norm(centres[identity_a] - centres[identity_b]))
-                rows.append(
-                    {
-                        "identity_a": identity_a,
-                        "identity_b": identity_b,
-                        "frame_index": frame_index,
-                        "hours": context.scale.hours(frame_index + context.source_frame_offset),
-                        "dilation_px": dilation,
-                        "shared_boundary_px": shared,
-                        "centroid_distance": context.scale.length(distance_px),
-                        "overlap_px": int(np.count_nonzero(masks[identity_a] & masks[identity_b])),
-                        "boundary_share_a": float(contact_a_px / boundary_a) if boundary_a else np.nan,
-                        "boundary_share_b": float(contact_b_px / boundary_b) if boundary_b else np.nan,
-                        # Accepted handoff events are not present in the
-                        # image-only context. The explicit false column is
-                        # retained so a later join can flag, never drop, them.
-                        "handoff_coincident": False,
-                    }
-                )
+    rows = [row for part in in_threads(one_frame, range(context.n_frames)) for row in part]
 
     columns = [
         "identity_a", "identity_b", "frame_index", "hours", "dilation_px",
@@ -147,21 +211,29 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     contacts_frame = pd.DataFrame(rows, columns=columns)
     summary_rows: list[dict] = []
     if not contacts_frame.empty:
-        for keys, group in contacts_frame.groupby(["identity_a", "identity_b", "dilation_px"], sort=True):
-            frames = group["frame_index"].to_numpy(int)
+        keys = contacts_frame[["identity_a", "identity_b", "dilation_px"]].to_numpy()
+        order = np.lexsort(keys.T[::-1])
+        frame_of, hour_of, shared_of, overlap_of = (
+            contacts_frame[name].to_numpy()[order]
+            for name in ("frame_index", "hours", "shared_boundary_px", "overlap_px"))
+        keys = keys[order]
+        edges = np.flatnonzero(np.any(keys[1:] != keys[:-1], axis=1)) + 1
+        for low, high in zip([0, *edges], [*edges, len(keys)]):
+            frames = frame_of[low:high]
+            seen = len(np.unique(frames))
             summary_rows.append(
                 {
-                    "identity_a": int(keys[0]),
-                    "identity_b": int(keys[1]),
-                    "dilation_px": int(keys[2]),
-                    "frames_in_contact": int(group["frame_index"].nunique()),
-                    "hours_in_contact": context.scale.hours(group["frame_index"].nunique()),
-                    "first_hour": float(group["hours"].min()),
-                    "last_hour": float(group["hours"].max()),
+                    "identity_a": int(keys[low, 0]),
+                    "identity_b": int(keys[low, 1]),
+                    "dilation_px": int(keys[low, 2]),
+                    "frames_in_contact": seen,
+                    "hours_in_contact": context.scale.hours(seen),
+                    "first_hour": float(hour_of[low:high].min()),
+                    "last_hour": float(hour_of[low:high].max()),
                     "longest_bout_frames": _longest_run(frames),
-                    "mean_shared_boundary_px": float(group["shared_boundary_px"].mean()),
-                    "overlap_px": int(group["overlap_px"].sum()),
-                    "handoff_coincident": bool(group["handoff_coincident"].any()),
+                    "mean_shared_boundary_px": float(shared_of[low:high].mean()),
+                    "overlap_px": int(overlap_of[low:high].sum()),
+                    "handoff_coincident": False,
                 }
             )
     contacts = pd.DataFrame(summary_rows, columns=[

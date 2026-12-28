@@ -18,6 +18,16 @@ def _square_crop(values: np.ndarray, centre: tuple[float, float], side: int) -> 
     cropped[source_row0 - row0:source_row1 - row0, source_column0 - column0:source_column1 - column0] = values[source_row0:source_row1, source_column0:source_column1]
     return (cropped, row0, column0)
 
+def _box(labels,identity):
+    """Rows and columns that hold every pixel a cell ever occupied."""
+    box=[slice(0,0),slice(0,0)]
+    held=np.zeros(labels.shape[1:],dtype=bool)
+    for frame in labels:held|=frame==identity
+    for axis in (0,1):
+        found=np.flatnonzero(held.any(axis=1-axis))
+        if len(found):box[axis]=slice(int(found[0]),int(found[-1])+1)
+    return tuple(box)
+
 def prepare(source,options):
     frame=source.table('cell_frame'); summary=source.table('cell_summary')
     columns=['union_px','core_px','fringe_px','transient_px','core_share','half_coverage_hours','saturation_hours']
@@ -31,7 +41,9 @@ def prepare(source,options):
     path=source.input_path('labels')
     if path is None:raise ValueError('Patch ledger requires the original labelled-cell stack')
     labels=tifffile.imread(path)
-    occupancy={identity:labels==int(identity) for identity in cells}
+    # Every footprint of a cell lies inside its box, so the rest of the field is left out.
+    boxes={identity:_box(labels,int(identity)) for identity in cells}
+    occupancy={identity:labels[(slice(None),*box)]==int(identity) for identity,box in boxes.items()}
     units,curves,statistics=coverage_order_permutation_test(occupancy,shuffles=int(options['shuffles']),random_state=20260825)
     hours=frame.groupby('frame_index').hours.first().reindex(np.arange(labels.shape[0])).interpolate(limit_direction='both').to_numpy(float)
     fractions=curves.pivot(index='unit',columns='frame_index',values='observed_coverage_fraction').reindex(cells).to_numpy(float)
@@ -41,7 +53,8 @@ def prepare(source,options):
     observed=territory.set_index('identity').observed_frames.to_dict()
     maps=[];largest=1
     for identity in cells:
-        count=np.count_nonzero(occupancy[identity],axis=0); occupied=np.argwhere(count>0)
+        count=np.zeros(labels.shape[1:],dtype=np.intp); count[boxes[identity]]=occupancy[identity].sum(axis=0)
+        occupied=np.argwhere(count>0)
         if not len(occupied):continue
         largest=max(largest,int(np.max(occupied.max(axis=0)-occupied.min(axis=0)+1)))
         maps.append((identity,count,occupied))
