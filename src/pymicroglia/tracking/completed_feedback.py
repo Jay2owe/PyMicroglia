@@ -82,6 +82,34 @@ def recipe(root):
     return settings
 
 
+LINEAGE_EVIDENCE = ('canonical_identity', 'alias_identity', 'track_handoffs',
+                    'minimum_shared_track_pair_purity', 'union_coverage', 'cooccurrence_fraction')
+
+
+@contextmanager
+def empty_lineage_evidence(reunion):
+    """Read an evidence table with no pairs as "nothing is supported".
+
+    A recording in which no two names share a track gives a table without rows,
+    and so without headings. Fragment reunion then stopped as if the evidence
+    were missing, and the recording lost all its final corrections. A table that
+    has rows but lacks a heading still stops.
+    """
+    original = reunion.correct
+
+    def correct(labels, points, lineage_audit, *args, **options):
+        if not len(lineage_audit):
+            headings = [*lineage_audit.columns, *(name for name in LINEAGE_EVIDENCE if name not in lineage_audit)]
+            lineage_audit = lineage_audit.reindex(columns=headings)
+        return original(labels, points, lineage_audit, *args, **options)
+
+    reunion.correct = correct
+    try:
+        yield
+    finally:
+        reunion.correct = original
+
+
 def apply(movies, folder, *, source_frame_offset, callback, inventory_callback):
     root = extract(folder)
     settings = recipe(root)
@@ -94,7 +122,8 @@ def apply(movies, folder, *, source_frame_offset, callback, inventory_callback):
             unique_observations(sys.modules[__name__], folder), \
             typed_evidence(sys.modules[__name__], folder), \
             feedback_blocks(sys.modules[__name__], folder), \
-            methods(root) as sequence, corrections(sequence.final):
+            methods(root) as sequence, corrections(sequence.final), \
+            empty_lineage_evidence(sequence.fragment.local_fragment_reunion):
         return sequence.apply(movies,settings['density_parameters'],settings['operations'],
             source_frame_offset,settings['revise_isolated_prior_reassignment'],callback,inventory_callback)
 

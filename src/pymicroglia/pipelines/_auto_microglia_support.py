@@ -7,6 +7,7 @@ from typing import Any, Mapping, Sequence
 
 from ..measure.signal import DEFAULT_LIGHT_MEASURE
 from ..review import Review
+from ._auto_microglia_contracts import _has_cells, _small
 
 
 MASK_STAGE = "cell_masks"
@@ -270,6 +271,9 @@ def _measure_tracked(tracking: Mapping[str, Any], handoff: Mapping[str, Any],
     ``labels`` are a person's recording labels by stem: the condition and
     sample become the ``condition`` and ``subject`` columns, so grouped
     analyses read them from every table. They never change a measurement.
+
+    A recording left with no eligible cell is recorded as such and skipped, so
+    it cannot stop the measurement of the others in the same run.
     """
     import json
 
@@ -285,6 +289,9 @@ def _measure_tracked(tracking: Mapping[str, Any], handoff: Mapping[str, Any],
         selected = ((eligibility or {}).get(stem, {}).get("views", {})
                     .get("analysis", {}))
         labels_path = selected.get("labels", result["labels"])
+        if not _has_cells(labels_path):
+            out[stem] = {"status": "no tracked cells", "folder": None}
+            continue
         label_sha = selected.get("sha256", result.get("sha256", {}).get("labels"))
         movie = {
             "stem": stem, "labels": labels_path, "raw": raw_path,
@@ -489,7 +496,7 @@ def _measure_gaps(tracking: Mapping[str, Any],
             excluded_identities=(),
             output_dir=folder / "tracked_gap_measurement" / stem,
             max_gap_frames=max_gap_frames)
-        if measured and stem in measured:
+        if measured and measured.get(stem, {}).get("folder"):
             observed = (Path(measured[stem]["folder"]) / "measure" /
                         stem / "cell_frame.csv")
             reports[stem]["accepted_signal_trace"] = accepted_signal_trace(
@@ -786,13 +793,3 @@ def _hours(opened, frames: int):
         return np.asarray(times[:frames], float)
     interval = float(getattr(opened.meta, "interval_s", 0) or 0) / 3600.0
     return np.arange(frames, dtype=float) * (interval or 0.5)
-
-
-def _small(value: Any) -> Any:
-    """A stage result with anything document-sized left out of the manifest."""
-    if isinstance(value, Mapping):
-        return {key: _small(item) for key, item in value.items()
-                if not hasattr(item, "shape")}
-    if isinstance(value, (list, tuple)):
-        return [_small(item) for item in value][:20]
-    return value

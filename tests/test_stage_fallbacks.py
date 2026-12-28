@@ -24,6 +24,13 @@ def movie():
     return labels, np.zeros_like(labels)
 
 
+def test_a_path_too_long_for_windows_is_named_as_the_cause():
+    long = FileNotFoundError(2, 'No such file or directory', 'C:/' + 'x' * 260)
+    assert '263 characters' in fallbacks.path_hint(long) and 'shorter output folder' in fallbacks.path_hint(long)
+    assert fallbacks.path_hint(FileNotFoundError(2, 'No such file or directory', 'C:/lost.tif')) == ''
+    assert fallbacks.path_hint(ValueError('x' * 300)) == ''
+
+
 def test_every_shipped_chain_stage_has_one_uniform_shape():
     source = (ENGINE / 'code/accepted_history.py').read_bytes().decode()
     shapes = fallbacks.stage_shapes(source)

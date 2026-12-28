@@ -91,3 +91,24 @@ def _the_cells_have_masks(masks: Mapping[str, Any], cell_masks: bool,
             "cells=True needs the labels the mask produces, and "
             "cell_masks=False turned it off. Pass cell_masks=True, or "
             "cells=False to run the chain without measuring anything.")
+
+
+def _has_cells(labels_path) -> bool:
+    """Whether a label stack names any cell; an unreadable one is left to the measurement to report."""
+    import tifffile
+
+    try:
+        with tifffile.TiffFile(str(labels_path)) as handle:
+            return any(page.asarray().any() for page in handle.pages)
+    except (OSError, ValueError):
+        return True
+
+
+def _small(value: Any) -> Any:
+    """A stage result with anything document-sized left out of the manifest."""
+    if isinstance(value, Mapping):
+        return {key: _small(item) for key, item in value.items()
+                if not hasattr(item, "shape")}
+    if isinstance(value, (list, tuple)):
+        return [_small(item) for item in value][:20]
+    return value

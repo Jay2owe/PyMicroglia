@@ -111,6 +111,18 @@ def data_error(error, skipped):
     return isinstance(error, Exception)
 
 
+def path_hint(error):
+    """Say so when a missing file is only a path Windows will not open.
+
+    Without this the reason reads as a lost file, and nobody shortens the folder.
+    """
+    name = getattr(error, 'filename', None)
+    if not isinstance(error, FileNotFoundError) or not name or len(str(name)) < 260:
+        return ''
+    return (f'. That path is {len(str(name))} characters long and Windows stops at 259 unless '
+            'long paths are switched on; run again with a shorter output folder')
+
+
 def read_only_write(error):
     return isinstance(error, ValueError) and 'read-only' in str(error)
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.1 - 2026-12-28
+
+Recordings that already finished with their final corrections give the same results.
+
+- Fixed: recordings with sparse tracks lost their final tracking corrections, when
+  no object carried two motion tracks or no two cell names shared one. Track again
+  any recording whose result says "final corrections failed".
+- Fixed: a recording left with no eligible cell stopped the others in its run. It is
+  now recorded as having no tracked cells.
+- When Windows' 259-character path limit stops a tracking stage, the reason says so.
+
 ## 0.9.0 - 2026-12-28
 
 Faster, with the same results. On a made-up recording of 60 cells and 480 frames,

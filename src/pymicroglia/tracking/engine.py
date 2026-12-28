@@ -214,11 +214,12 @@ def _run_with_retries(root, stem, run_name, config, config_values, log, *, bound
                 continue
             break
     from .pipeline_fallbacks import publish_without_corrections
+    from .stage_fallbacks import path_hint
     tail = "\n".join(log.read_text(encoding="utf-8", errors="replace")
                      .splitlines()[-25:]) if log.is_file() else ""
     try:
         publish_without_corrections(
-            root, stem, run_name, f"run stopped: {type(error).__name__}: {error}"[:2000],
+            root, stem, run_name, f"run stopped: {type(error).__name__}: {error}{path_hint(error)}"[:2000],
             source_frame_offset=config_values.get("source_frame_offset", 0),
             frame_interval_min=config_values.get("frame_interval_min", 30.0),
             resume=attempt_resume)

@@ -29,6 +29,19 @@ def _table(path):
         return pd.DataFrame()
 
 
+def _track_ids_as_text(table):
+    """Give ``green_track_ids`` back as the text the engine wrote.
+
+    The column is a list such as ``7;9``. When no object in a recording carries
+    two ids, pandas reads the file's ``7`` and blanks as 7.0 and missing, and the
+    engine's parser then stops on ``7.0``.
+    """
+    if 'green_track_ids' not in table or table['green_track_ids'].dtype.kind != 'f':
+        return table
+    text = [('' if value != value else str(int(value))) for value in table['green_track_ids']]
+    return table.assign(green_track_ids=text)
+
+
 def _restoration_context(memory, ownership, points, measurements, offset):
     # The frozen recipe defaults to two excluded frames; a full recording has
     # offset zero. Ownership source-frame numbers must use the actual clock.
@@ -72,6 +85,7 @@ def _generate(root, stem, run_name, config_path, folder):
     physical = read(lineage/'mid'/f'{stem}_physical_somas.tif')
     reservation = read(root/'m12_identity_reservation'/run_name/'out'/f'{stem}.tif')
     observations, observation_table, anchor = pipeline._load_anchor_inputs(stem, run_name)
+    observation_table = _track_ids_as_text(observation_table)
     reserved = ah._field_motion_reservations(run_name)
     evidence = _table(lineage/'mid/comparison_evidence.csv')
     if 't' in evidence:

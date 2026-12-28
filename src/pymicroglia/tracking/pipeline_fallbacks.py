@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 from .checkpoints import retry, set_aside
-from .stage_fallbacks import _location, data_error
+from .stage_fallbacks import _location, data_error, path_hint
 
 VERSION = '2026-10-28-pipeline-fallbacks'
 AUDIT = 'pipeline_fallback_audit.json'
@@ -274,5 +274,5 @@ def final_corrections(run_current, root, stem, run_name, cfg, *, resume=False):
                                 error_type=type(error).__name__, error=str(error)[:4000],
                                 at=_location(error)))
         return publish_without_corrections(
-            root, stem, run_name, f'final corrections failed: {type(error).__name__}: {error}'[:2000],
+            root, stem, run_name, f'final corrections failed: {type(error).__name__}: {error}{path_hint(error)}'[:2000],
             **options)
