@@ -252,6 +252,11 @@ PERIOD_ANALYSIS_DEFAULTS: dict[str, Any] = {
     "rhythmic_alpha": WORKBENCH_DEFAULTS["periodogram_alpha"],
 }
 
+#: Periods called circadian-like when no ``circadian_band_hours`` is given:
+#: Workbench's standard period range, whatever range a run searches.
+CIRCADIAN_BAND_HOURS: tuple[float, float] = (float(WORKBENCH_DEFAULTS["period_min_hours"]),
+                                             float(WORKBENCH_DEFAULTS["period_max_hours"]))
+
 #: Pairs of (this package's name, Workbench's name) for the settings above that
 #: are one Workbench setting each; ``workbench_config`` wins over these.
 LEGACY_WORKBENCH_KEYS: tuple[tuple[str, str], ...] = (

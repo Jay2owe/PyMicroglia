@@ -47,7 +47,7 @@ from pymicroglia.measure.declare import Column, Output, derived
 from pymicroglia.measure.signal import frame_column
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
-METHOD_VERSION = "2026-12-23-rhythms-slow-drift-option"
+METHOD_VERSION = "2026-12-28-rhythms-circadian-band"
 
 DEFAULTS = {
     "metrics": list(MICROGLIA_METRICS),
@@ -58,7 +58,7 @@ DEFAULTS = {
     **workbench.DETREND_DEFAULTS,
     # Display vocabulary for a continuous period result.  These boundaries do
     # not affect the test or its p-value; they only name the returned candidate.
-    # Unset, they are the period search band (Circadian Workbench's unless chosen).
+    # Unset, they are Circadian Workbench's standard range (18-30 h), however wide the search.
     "circadian_band_hours": None,
     # Surrogate control. Slowly drifting noise passes a cosinor fit far more
     # often than a p-value suggests, so the package measures its own false
@@ -346,7 +346,7 @@ def derive(cell_frame: pd.DataFrame, context: MeasurementContext) -> dict[str, p
     minimum_cycles = float(params["min_cycles_for_confident_period"])
     search_low, search_high = map(float, params["period_search_hours"])
     circadian_low, circadian_high = map(float, params["circadian_band_hours"]
-                                        or params["period_search_hours"])
+                                        or workbench.CIRCADIAN_BAND_HOURS)
     if not search_low < search_high:
         raise ValueError("period_search_hours needs a lower value than a higher value")
     if not circadian_low < circadian_high:

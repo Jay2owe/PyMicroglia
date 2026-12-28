@@ -16,7 +16,7 @@
     "guide.md": "0fa581b7e84e102bc8b11eda790f7a41855fd1cc34d01cdc797eb5df41d0e4c5",
     "TEST.md": "377a3ce07985bd3a1bf97477ad1e42ab24991161584fc5c5adf0034fc5bb2910"
   },
-  "manifest_hash": "8f24a7129152973c605ee772d43a99ca4bae272a51a7e3bf13ee5c41eadfbb8c",
+  "manifest_hash": "2099f54e2654d0413be6d9d77c4a69b3643118bbe3f631ef3c24dcbac9d11c93",
   "command": [
     "python",
     "-m",
@@ -34,7 +34,7 @@
   ],
   "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
   "returncode": 0,
-  "elapsed_s": 123.734,
-  "verified": "2026-12-27T15:33:32Z",
-  "output": "..                                                                       [100%]\n2 passed in 85.98s (0:01:25)\n"
+  "elapsed_s": 16.094,
+  "verified": "2026-12-28T01:08:18Z",
+  "output": "..                                                                       [100%]\n2 passed in 12.57s\n"
 }

@@ -1,9 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 - 2026-12-28
 
-No result changes.
+One label changes. No period, p-value, rhythm call or light value does.
 
+- **Rhythm labels in wide period searches.** `best_period_class` calls a period
+  circadian-like when it is 18-30 h, Circadian Workbench's standard range,
+  however wide the search is. Shorter periods are ultradian and longer ones
+  infradian. In 0.7.0 and 0.8.0 the whole search range counted, so a 2-48 h
+  search called an 8 h rhythm circadian-like. The default 18-30 h search gives
+  the same labels as before. `circadian_band_hours` still sets another band. The
+  cycle repeatability figure follows the same rule.
+- The rhythm guide gives the current defaults: an 18-30 h search at alpha 0.01. It
+  still gave the ones from before 0.7.0.
 - `rhythm_methods.csv` declares its `reason` column, which says why a method gave
   no period.
 - `pymicroglia.pipelines.native_red_green.measure_native` runs the red/green
