@@ -9,10 +9,13 @@ continuity, not membrane-point motion.
 """
 from __future__ import annotations
 
+from .._frame_reader import FileStack
+from .._frame_percentiles import SomeFrames, frame_percentiles
 from ..measure.pieces import in_threads, ragged
 from ..measure.signal import DEFAULT_REPORTER_METRIC
 from colorsys import hsv_to_rgb
 from dataclasses import asdict, dataclass, fields, replace
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -71,29 +74,42 @@ def settings(overrides=None, **changes) -> TowerSettings:
     return replace(TowerSettings(), **{k: tuple(v) if isinstance(v, list) else v for k, v in values.items()})
 
 
-def display_stack(raw, preset="cd68", **changes):
-    """Filtered display stack, pooled fixed contrast and the recipe used."""
+def display_stack(raw, preset="cd68", *, only=None, **changes):
+    """Filtered display stack, pooled fixed contrast and the recipe used.
+
+    ``only`` names the frames that will be looked at. The contrast still comes
+    from every frame, but the others are not held in memory.
+    """
     if preset not in DISPLAY_PRESETS:
         raise ValueError(f"display preset must be one of {sorted(DISPLAY_PRESETS)}")
     recipe = DISPLAY_PRESETS[preset] | changes
-    raw = np.asarray(raw)
+    raw = raw if isinstance(raw, FileStack) else np.asarray(raw)
     if recipe["filter"] == "gaussian_background":
         from scipy.ndimage import gaussian_filter
-        shown = np.empty(raw.shape, dtype=np.float64)
 
         def clean(i):
             smooth = gaussian_filter(raw[i].astype(float), recipe["gaussian_sigma_px"], mode="reflect")
-            shown[i] = np.maximum(smooth - gaussian_filter(smooth, recipe["background_sigma_px"]), 0)
-
-        in_threads(clean, range(len(raw)))
-    elif recipe["filter"] == "a104":
+            return np.maximum(smooth - gaussian_filter(smooth, recipe["background_sigma_px"]), 0)
+    elif recipe["filter"] == "none":
+        def clean(i):
+            return raw[i].astype(float)
+    elif recipe["filter"] != "a104":
+        raise ValueError(f"unknown display filter {recipe['filter']!r}")
+    if recipe["filter"] == "a104":
         from auto_organotypic import display
         shown = display.display_process(raw.astype(np.float32) * recipe["counts_gain"])
-    elif recipe["filter"] == "none":
-        shown = raw.astype(float)
+        low, high = np.percentile(shown, recipe["percentiles"])
+    elif only is not None:
+        (low, high), kept = frame_percentiles(clean, len(raw), recipe["percentiles"], keep=only)
+        shown = SomeFrames(len(raw), kept)
     else:
-        raise ValueError(f"unknown display filter {recipe['filter']!r}")
-    low, high = np.percentile(shown, recipe["percentiles"])
+        shown = np.empty(raw.shape, dtype=np.float64)
+
+        def fill(i):
+            shown[i] = clean(i)
+
+        in_threads(fill, range(len(raw)))
+        low, high = np.percentile(shown, recipe["percentiles"])
     high = low + recipe["upper_fraction"] * (high - low)
     if not high > low:
         raise ValueError("display range is empty")
@@ -132,12 +148,18 @@ def _boundary(mask, ident, box, samples, previous):
     return boundary
 
 
+def _surface_box(polygons):
+    """The lowest and highest corner of the raster :func:`_surface` makes."""
+    low, high = zip(*((some.min(axis=(0, 1)), some.max(axis=(0, 1))) for some in polygons))
+    return np.floor(np.min(low, axis=0)) - 2, np.ceil(np.max(high, axis=0)) + 2
+
+
 def _surface(polygons, polygon_colours, s):
     """One single-alpha raster per cell and interval: overlapping facets never darken."""
     from PIL import Image, ImageDraw
     from scipy.ndimage import gaussian_filter
     vertices = np.concatenate(polygons)
-    low_xy, high_xy = np.floor(vertices.min(axis=(0, 1))) - 2, np.ceil(vertices.max(axis=(0, 1))) + 2
+    low_xy, high_xy = _surface_box(polygons)
     scale = 2
     size = tuple(np.maximum(2, ((high_xy - low_xy) * scale).astype(int)))
     surface, coverage = Image.new("RGB", size, 0), Image.new("L", size, 0)
@@ -156,7 +178,12 @@ def _surface(polygons, polygon_colours, s):
     smooth_rgb = np.divide(smooth_rgb, smooth_weight[..., None], out=np.zeros_like(rgb),
                            where=smooth_weight[..., None] > 1e-8)
     alpha = gaussian_filter(weight, .5) * s.surface_opacity
-    return np.dstack([np.clip(smooth_rgb, 0, 1), alpha]), (low_xy[0], high_xy[0], low_xy[1], high_xy[1])
+    return np.dstack([np.clip(smooth_rgb, 0, 1), alpha])
+
+
+def _plane(rgb, occupied, opacity):
+    """One snapshot as red, green, blue and opacity between 0 and 1."""
+    return np.dstack([rgb / 255, np.where(occupied, 1., opacity)])
 
 
 def _long_table(rows):
@@ -190,13 +217,16 @@ def _long_table(rows):
         else:
             column[at] = np.concatenate([np.atleast_1d(value) for value in values])
         columns[name] = column if typed is not object else pd.Series(column, dtype=object).infer_objects()
-    return pd.DataFrame(columns)
+    return pd.DataFrame(columns, copy=False)
 
 
 def analyse(labels, display, *, display_range, frame_hours, measurements, style="line",
             source_frame_offset=0, tower=None, lut="red", display_gamma=1., title=None,
             path_components=None, allowed_links=None, emphasis=None):
     """Everything a tower draws, as arrays and tables; nothing is drawn here.
+
+    ``rgba`` of a plane or surface is a function that makes its picture, so that
+    all of them are never in memory together.
 
     ``display`` holds every native frame; ``labels[k]`` is native frame
     ``k + source_frame_offset``; ``frame_hours`` gives each native frame's
@@ -219,7 +249,8 @@ def analyse(labels, display, *, display_range, frame_hours, measurements, style=
     if style not in {"line", "perimeter"}:
         raise ValueError("style must be 'line' or 'perimeter'")
     s = tower or TowerSettings()
-    labels, display = np.asarray(labels), np.asarray(display)
+    labels = labels if isinstance(labels, FileStack) else np.asarray(labels)
+    display = display if isinstance(display, SomeFrames) else np.asarray(display)
     clock, offset = np.asarray(frame_hours, dtype=float), int(source_frame_offset)
     last = offset + len(labels) - 1
     if len(clock) != len(display) or last >= len(display) or not np.all(np.diff(clock) > 0):
@@ -297,10 +328,10 @@ def analyse(labels, display, *, display_range, frame_hours, measurements, style=
     for j, f in enumerate(frames):
         lab = labels[f - offset]
         rgb = paint(np.clip((display[f].astype(float) - display_range[0]) / (display_range[1] - display_range[0]), 0, 1)
-                    ** display_gamma, lut) / 255
+                    ** display_gamma, lut)
         layer = 2 * (n - j)
         planes.append(dict(source_frame_index=f, hours=float(clock[f]), label=f"{round(float(clock[f] - origin), s.time_label_decimals):g} h",
-            rgba=np.dstack([rgb, np.where(lab > 0, 1., s.plane_background_opacity)]),
+            rgba=partial(_plane, rgb, lab > 0, s.plane_background_opacity),
             transform=(sx, 0., s.shear * sy, -s.depth * sy, 0., float(plot_time(clock[f]) * time_scale)),
             extent=(-.5, native_w - .5, native_h - .5, -.5), zorder=layer,
             label_xy=(width + 1, float(plot_time(clock[f]) * time_scale - s.depth * height * .5))))
@@ -371,8 +402,9 @@ def analyse(labels, display, *, display_range, frame_hours, measurements, style=
         else:
             tracks.append(dict(segments=shapes, colours=[c for c, _ in styles], widths=[w for _, w in styles],
                                zorder=key[0]))
-    painted = in_threads(lambda one: _surface(one[1], one[2], s), surfaces)
-    surfaces = [dict(rgba=rgba, extent=extent, zorder=one[0]) for one, (rgba, extent) in zip(surfaces, painted)]
+    boxes = [_surface_box(shapes) for _, shapes, _ in surfaces]
+    surfaces = [dict(rgba=partial(_surface, shapes, inks, s), extent=(low[0], high[0], low[1], high[1]), zorder=layer)
+                for (layer, shapes, inks), (low, high) in zip(surfaces, boxes)]
     base_y = float(plot_time(clock[frames[-1]]) * time_scale - s.depth * height)
     top = float(plot_time(clock[frames[0]]) * time_scale)
     duration = float(plot_time(clock[frames[-1]]) - plot_time(clock[frames[0]]))
@@ -414,9 +446,11 @@ def prepare(source, options):
     from .cell_inputs import load
     inputs = load(source, need_raw=True)
     tower = settings(options.get("tower_settings"))
-    shown, limits, recipe = display_stack(inputs["raw"], options.get("display_preset") or "cd68")
     offset, cadence = inputs["offset"], inputs["cadence"]
     hours = np.arange(len(inputs["raw"])) * cadence
+    looked_at, _ = _snapshots(hours, offset, offset + len(inputs["labels"]) - 1, tower.snapshot_interval_h,
+                              tower.include_final_frame)
+    shown, limits, recipe = display_stack(inputs["raw"], options.get("display_preset") or "cd68", only=looked_at)
     table = signal(inputs["raw"], inputs["labels"], source_frame_offset=offset, frame_interval_h=cadence,
                    background=True)
     views = {style: analyse(inputs["labels"], shown, display_range=limits, frame_hours=hours, measurements=table,

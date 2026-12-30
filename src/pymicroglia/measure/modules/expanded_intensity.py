@@ -2,9 +2,10 @@
 from __future__ import annotations
 import numpy as np
 import pandas as pd
+from ..._frame_reader import MadeStack
 from ..declare import Column, Output, measurement
 from ..expanded_outlines import analyse, expand_frame
-from ..pieces import Pieces, in_threads, pieces_of, pixels_within, ring_pixels
+from ..pieces import Pieces, pieces_of, pixels_within, ring_pixels
 from ..signal import add_light_measures
 import inspect
 
@@ -42,24 +43,27 @@ def measure(context):
     columns = ['identity', 'frame_index', *[c.name for c in PRODUCES if not c.name.endswith('_mean3')]]
     if not pieces.size:
         return {'expanded_intensity': add_light_measures(pd.DataFrame([], columns=columns))}
-    grown = np.empty_like(context.labels)
-    empty = np.empty(context.labels.shape, dtype=bool)
+    field = context.labels.shape[1:]
+    # One bit per pixel: which are empty is asked again when the rings are read.
+    empty = np.empty((context.n_frames, (field[0] * field[1] + 7) // 8), dtype=np.uint8)
 
     def enlarge(frame):
         blocked = ~context.valid_frame(frame)
         if context.unclaimed is not None:
             blocked |= context.unclaimed[frame] > 0
-        grown[frame] = expand_frame(context.labels[frame], margin, blocked)
-        empty[frame] = (grown[frame] == 0) & ~blocked & np.isfinite(context.raw[frame])
+        grown = expand_frame(context.labels[frame], margin, blocked)
+        empty[frame] = np.packbits((grown == 0) & ~blocked & np.isfinite(context.raw[frame]))
+        return grown
 
-    in_threads(enlarge, range(context.n_frames))
     # Every original pixel is kept, so the enlarged cells are the same cells in
     # the same order.
-    bigger = Pieces(grown)
+    bigger = Pieces(MadeStack(context.labels.shape, enlarge))
+    free = MadeStack(context.labels.shape, lambda frame: np.unpackbits(
+        empty[frame], count=field[0] * field[1]).reshape(field).view(bool))
     background = np.full(pieces.size, np.nan)
     background_px = np.zeros(pieces.size, dtype=np.int64)
     average = getattr(np, options['background_statistic'])
-    for chosen, sizes, ring in ring_pixels(bigger, empty, context.raw, inner, outer):
+    for chosen, sizes, ring in ring_pixels(bigger, free, context.raw, inner, outer):
         background_px[chosen] = sizes
         ends = np.cumsum(sizes)
         enough = sizes >= minimum

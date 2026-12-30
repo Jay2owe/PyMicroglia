@@ -47,6 +47,7 @@ __all__ = [
     "describe_sources",
     "write_table",
     "table_bytes",
+    "recorded_table",
     "write_provenance",
     "figure_targets",
     "write_bundle",
@@ -115,6 +116,9 @@ def _cell(value: Any) -> str:
         return str(value)
 
 
+ROWS_TOGETHER = 20_000
+
+
 def _cells(values: Sequence[Any]) -> list[str]:
     """:func:`_cell` of a whole column."""
     kind = getattr(getattr(values, "dtype", None), "kind", None)
@@ -145,12 +149,35 @@ def _cells(values: Sequence[Any]) -> list[str]:
 def table_bytes(table: Mapping[str, Sequence[Any]]) -> bytes:
     """Serialize the exact plotted table once for sidecars and embedded records."""
 
-    columns = [str(name) for name in table]
-    stream = io.StringIO(newline="")
+    whole = io.BytesIO()
+    stream = io.TextIOWrapper(whole, encoding="utf-8", newline="", write_through=True)
     writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(columns)
-    writer.writerows(zip_longest(*(_cells(values) for values in table.values()), fillvalue="nan"))
-    return stream.getvalue().encode("utf-8")
+    writer.writerow([str(name) for name in table])
+    # The text of a number takes several times its own memory, so a few rows at a time.
+    columns = [values.iloc if hasattr(values, "iloc") else values if hasattr(values, "dtype") else list(values)
+               for values in table.values()]
+    for first in range(0, max(map(len, table.values()), default=0), ROWS_TOGETHER):
+        writer.writerows(zip_longest(*(_cells(values[first:first + ROWS_TOGETHER]) for values in columns),
+                                     fillvalue="nan"))
+    stream.flush()
+    return whole.getvalue()
+
+
+def recorded_table(text: bytes, rows: int, **about):
+    """ReproFig's ``table_from_data`` for text from :func:`table_bytes` holding ``rows`` rows.
+
+    ReproFig reads the whole text again to count its rows, which takes several
+    times the text's own memory, so it is shown the column names only.
+    """
+    from dataclasses import replace
+
+    from reprofig import table_from_data
+
+    names = text[:text.find(b"\n") + 1]
+    if len(names) < 2 or b'"' in names or b"\r" in text or text.startswith(b"\xef\xbb\xbf"):
+        return table_from_data(text, **about)
+    return replace(table_from_data(names, **about), row_count=rows, sha256=hashlib.sha256(text).hexdigest(),
+                   contents=text.decode("utf-8"))
 
 
 def write_table(path: Path, table: Mapping[str, Sequence[Any]]) -> Path:

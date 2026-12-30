@@ -105,3 +105,21 @@ def test_preparation_equals_one_outline_at_a_time(kind, annulus, blurs):
         for name, wanted in zip(('raw_totals', 'background_median', 'values'), light[:, entry['channel']]):
             np.testing.assert_array_equal(ready[name][index], wanted)
         np.testing.assert_array_equal(ready['outline_areas'][index], (labels == entry['cell']).sum((1, 2)))
+
+
+@pytest.mark.parametrize('kind', ['uint16', 'float32'])
+def test_stacks_left_on_disk_give_the_same_measurements(tmp_path, kind):
+    import tifffile
+    rng = np.random.default_rng(5); labels = np.zeros((70, 60, 90), np.uint16)
+    for f in range(70):
+        labels[f, 5 + f % 9:20 + f % 5, 0:12] = 3; labels[f, 40:55, 60 + f % 20:88] = 7
+    raw = (rng.random(labels.shape) * 900).astype(kind)
+    tifffile.imwrite(tmp_path / 'raw.tif', raw, photometric='minisblack', metadata={'axes': 'TYX'})
+    tifffile.imwrite(tmp_path / 'labels.tif', labels, photometric='minisblack')
+    on_disk = simulation._read_pixels(tmp_path / 'raw.tif'), simulation._on_disk(tmp_path / 'labels.tif')
+    assert all(isinstance(one, simulation.FileStack) for one in on_disk)
+    assert [simulation._fingerprint(one) for one in on_disk] == [simulation._fingerprint(one) for one in (raw, labels)]
+    found, expected = simulation.prepare_recording(*on_disk), simulation.prepare_recording(raw[:, None], labels)
+    assert found['entries'] == expected['entries']
+    for name in ('values', 'responses', 'outline_areas', 'raw_totals', 'background_median'):
+        np.testing.assert_array_equal(found[name], expected[name])

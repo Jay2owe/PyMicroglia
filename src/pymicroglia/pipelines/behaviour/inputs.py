@@ -88,17 +88,19 @@ def learning_membership(observations, settings):
     pools = {}
     for key, frame in eligible.groupby(KEYS, sort=True):
         if len(frame) < settings['min_observations']: continue
-        order = rng.permutation(frame.observation_id.sort_values().to_numpy())[:settings['max_observations_per_cell']]
+        # Frame order and names decide every draw: ids here change with the data's folder.
+        order = rng.permutation(frame.sort_values(['frame_index', 'observation_id']).observation_id.to_numpy())[:settings['max_observations_per_cell']]
         if settings['balance'] == 'sample_cell':
             if not frame.sample_confirmed.iloc[0]: continue
+            name = (str(frame['sample'].iloc[0]),)
             group = content_id({'source_run': key[0], 'sample': frame['sample'].iloc[0]})
-        else: group = content_id(list(key))
-        pools.setdefault(group, []).append(list(order))
+        else: name, group = tuple(key[1:]), content_id(list(key))
+        pools.setdefault((name, group), []).append(list(order))
     if not pools: return pd.DataFrame(columns=columns)
     budget = min(sum(len(cell) for cell in cells) for cells in pools.values())
     selected, balance_groups = [], []
-    for group in sorted(pools):
-        remaining = [list(cell) for cell in pools[group]]
+    for name, group in sorted(pools):
+        remaining = [list(cell) for cell in pools[name, group]]
         count = 0
         while count < budget:
             for cell in remaining:

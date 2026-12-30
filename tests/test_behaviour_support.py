@@ -83,7 +83,7 @@ def test_representatives_are_value_independent_unique_and_complete():
             for movie in ['one', 'two']:
                 for identity in [7, 8]:
                     for frame in range(4):
-                        rows.append({'role': role, 'group_id': role + group, 'source_run': 'source', 'movie': role + group + movie, 'identity': identity, 'observation_id': f'{role}-{group}-{movie}-{identity}-{frame}', 'frame_index': frame, 'within_range': True, 'time_status': 'recorded', 'feature_fraction': 1.0, 'arbitrary_value': 1.0})
+                        rows.append({'role': role, 'group': role + group, 'group_id': role + group, 'source_run': 'source', 'movie': role + group + movie, 'identity': identity, 'observation_id': f'{role}-{group}-{movie}-{identity}-{frame}', 'frame_index': frame, 'within_range': True, 'time_status': 'recorded', 'feature_fraction': 1.0, 'arbitrary_value': 1.0})
     frame = pd.DataFrame(rows)
     frame.loc[frame.group_id.eq('confirmationsample-b'), 'feature_fraction'] = 0.5
     settings = support.policy({'method': 'heldout_multimodality'})

@@ -154,6 +154,10 @@ def _bits_set(words: np.ndarray) -> np.ndarray:
 _BITS_IN_BYTE = np.unpackbits(np.arange(256, dtype=np.uint8)[:, None], axis=1).sum(axis=1)
 
 
+#: Shuffled orders whose curves are compared across cells in one go.
+SHUFFLES_TOGETHER = 50
+
+
 def coverage_order_permutation_test(
     occupancy_by_unit: Mapping[Any, Any],
     *,
@@ -209,7 +213,7 @@ def coverage_order_permutation_test(
 
     unit_rows: list[dict[str, Any]] = []
     observed_curves: list[np.ndarray] = []
-    null_curves: list[np.ndarray] = []
+    null_counts: list[tuple[np.ndarray, np.ndarray, float]] = []
     observed_aucs: list[float] = []
     null_aucs: list[np.ndarray] = []
     units: list[Any] = []
@@ -227,7 +231,8 @@ def coverage_order_permutation_test(
         # Each frame shows what had been covered by its latest active slot.
         latest = np.searchsorted(active_indices, np.arange(n_frames), side="right") - 1
         null_curve = np.zeros((int(shuffles), n_frames), dtype=float)
-        null_curve[:, latest >= 0] = _covered(active_masks, order)[:, latest[latest >= 0]]
+        covered = _covered(active_masks, order)
+        null_curve[:, latest >= 0] = covered[:, latest[latest >= 0]]
         null_curve /= float(union.sum())
 
         observed_auc = float(np.mean(observed_curve))
@@ -248,14 +253,17 @@ def coverage_order_permutation_test(
         )
         units.append(unit)
         observed_curves.append(observed_curve)
-        null_curves.append(null_curve)
+        null_counts.append((covered.astype(np.min_scalar_type(int(union.sum()))), latest, float(union.sum())))
         observed_aucs.append(observed_auc)
         null_aucs.append(null_auc)
 
     observed_matrix = np.stack(observed_curves)
-    null_matrix = np.stack(null_curves)
     observed_population = np.median(observed_matrix, axis=0)
-    null_population = np.median(null_matrix, axis=0)
+    null_population = np.empty((int(shuffles), n_frames))
+    for low in range(0, int(shuffles), SHUFFLES_TOGETHER):
+        some = slice(low, low + SHUFFLES_TOGETHER)
+        null_population[some] = np.median(np.stack([
+            np.where(latest >= 0, covered[some][:, latest], 0).astype(float) / size for covered, latest, size in null_counts]), axis=0)
     permutation_median = np.median(null_population, axis=0)
     permutation_lo = np.quantile(null_population, 0.025, axis=0)
     permutation_hi = np.quantile(null_population, 0.975, axis=0)

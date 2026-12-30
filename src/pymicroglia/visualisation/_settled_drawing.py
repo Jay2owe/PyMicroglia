@@ -6,19 +6,24 @@ first walk makes no image pixels, colour images for the second are made ahead
 in threads, an axis keeps its ticks until something they depend on changes, and
 an SVG writes a mesh or collection of filled shapes in one go.
 """
+import math
 from contextlib import contextmanager
-from itertools import islice
 
+import matplotlib.image
 import matplotlib.ticker
 import numpy as np
 from matplotlib.axis import XAxis, YAxis
 from matplotlib.backends.backend_svg import RendererSVG
 from matplotlib.image import AxesImage
 from matplotlib.path import Path
+from matplotlib.transforms import Affine2D, Bbox, TransformedBbox
 
 from ..measure.pieces import THREADS, in_threads
+from ._late_images import LateImage
 
 AHEAD = 4 * THREADS
+#: The most finished pixels made ahead together, unless one image alone has more.
+PIXELS_AHEAD = 16_000_000
 
 
 @contextmanager
@@ -31,7 +36,7 @@ def settled(figure):
         changed.append((artist, name))
 
     # Asking the figure for every artist would make axes create ticks they never use.
-    images = [image for axes in figure.axes for image in axes.images if type(image) is AxesImage]
+    images = [image for axes in figure.axes for image in axes.images if type(image) in (AxesImage, LateImage)]
     prepared = _Images(images)
     for image in images:
         replace(image, "make_image", prepared.maker(image))
@@ -41,10 +46,12 @@ def settled(figure):
             if type(axis) in (XAxis, YAxis) and "_update_ticks" not in vars(axis):
                 replace(axis, "_update_ticks", ticks.updater(axis))
     RendererSVG.draw_path_collection = _draw_path_collection
+    matplotlib.image.composite_images = _merged
     try:
         yield
     finally:
         RendererSVG.draw_path_collection = _one_at_a_time
+        matplotlib.image.composite_images = _all_then_merged
         for artist, name in changed:
             vars(artist).pop(name, None)
 
@@ -61,11 +68,71 @@ def place(image):
     return corners.tolist(), (image.get_clip_box() or image.axes.bbox).bounds
 
 
+def _pixels(image, magnification):
+    """About how many pixels the finished image has."""
+    (corner, right, up), (left, bottom, width, height) = place(image)
+    x, y = [corner[0], right[0], up[0], right[0] + up[0] - corner[0]], [corner[1], right[1], up[1], right[1] + up[1] - corner[1]]
+    across = min(max(x), left + width) - max(min(x), left)
+    down = min(max(y), bottom + height) - max(min(y), bottom)
+    return max(0, across) * max(0, down) * magnification ** 2
+
+
+_all_then_merged = matplotlib.image.composite_images
+
+
+def _finished_box(image, magnification):
+    """Where Matplotlib will put an image's finished pixels, or None if it will make none."""
+    left, right, bottom, top = image.get_extent()
+    clip = (image.get_clip_box() or image.axes.bbox) if image.get_clip_on() else image.figure.bbox
+    seen = Bbox.intersection(TransformedBbox(Bbox([[left, bottom], [right, top]]), image.get_transform()), clip)
+    if seen is None or not seen.width or not seen.height:
+        return None
+    wide, high = seen.width * magnification, seen.height * magnification
+    x, y = seen.x0 * magnification, seen.y0 * magnification
+    return Bbox([[x, y], [x + math.ceil(wide), y + math.ceil(high)]])
+
+
+def _merged(images, renderer, magnification=1.0):
+    """Matplotlib's ``composite_images``, keeping no image after it has been painted."""
+    if _only_measuring(renderer) or not all(type(one) in (AxesImage, LateImage) for one in images):
+        return _all_then_merged(images, renderer, magnification)
+    boxes = [_finished_box(one, magnification) for one in images]
+    if not any(boxes):
+        return _all_then_merged(images, renderer, magnification)
+    whole = Bbox.union([box for box in boxes if box is not None])
+    output = np.zeros((int(whole.height), int(whole.width), 4), dtype=np.uint8)
+    for image, box in zip(images, boxes):
+        data, x, y, _ = image.make_image(renderer, magnification)
+        if data is None and box is None:
+            continue
+        if data is None or box is None or [x * magnification, y * magnification, *data.shape[1::-1]] != [
+                box.x0, box.y0, round(box.width), round(box.height)]:
+            return _all_then_merged(images, renderer, magnification)
+        matplotlib.image._image.resample(
+            data, output, Affine2D().translate(x * magnification - whole.x0, y * magnification - whole.y0),
+            matplotlib.image._image.NEAREST, resample=False, alpha=image._get_scalar_alpha())
+    return output, whole.x0 / magnification, whole.y0 / magnification
+
+
 class _Images:
     def __init__(self, images):
         # Images with a colour scale share it, and drawing one briefly changes it.
         self.coloured = {image: None for image in images if image._A is not None and image._A.ndim == 3}
-        self.request, self.ready, self.waiting = None, {}, iter(())
+        self.request, self.ready, self.waiting = None, {}, {}
+
+    def _batch(self, image, magnification):
+        """This image and those drawn after it, up to a number of images and of pixels."""
+        # Axes are drawn one after another, so each has its own queue.
+        waiting = self.waiting[image.axes]
+        batch, room = {image: None}, PIXELS_AHEAD - _pixels(image, magnification)
+        while len(batch) <= AHEAD and room > 0:
+            one = next(waiting, None)
+            if one is None:
+                break
+            if one.get_visible():
+                batch[one] = None
+                room -= _pixels(one, magnification)
+        return batch
 
     def maker(self, image):
         plain = image.make_image
@@ -80,11 +147,13 @@ class _Images:
             request = (renderer, magnification, unsampled)
             if self.request != request:
                 order = sorted(self.coloured, key=lambda one: one.get_zorder())
-                self.request, self.ready, self.waiting = request, {}, iter(order)
+                self.request, self.ready = request, {}
+                self.waiting = {axes: iter([one for one in order if one.axes is axes])
+                                for axes in {one.axes: None for one in order}}
             if image not in self.ready:
-                batch = dict.fromkeys([image, *(one for one in islice(self.waiting, AHEAD) if one.get_visible())])
+                batch = self._batch(image, magnification)
                 places = [place(one) for one in batch]
-                made = in_threads(lambda one: AxesImage.make_image(one, *request), batch)
+                made = in_threads(lambda one: type(one).make_image(one, *request), batch)
                 self.ready.update(zip(batch, zip(places, made)))
             before, made = self.ready.pop(image)
             # Axes drawn later may still move when their turn comes.

@@ -3,16 +3,13 @@ from pathlib import Path
 import numpy as np
 
 METHOD_VERSION = "2026-09-28-saved-mask-inputs-v1"
-import tifffile
+from .._frame_reader import FileStack, open_stack
 
 
 def stack(value):
     if isinstance(value, (str, Path)):
-        try:
-            return tifffile.memmap(value, mode="r")
-        except (ValueError, OSError):
-            return tifffile.imread(value)
-    return np.asarray(value)
+        return open_stack(value)
+    return value if isinstance(value, FileStack) else np.asarray(value)
 
 
 def labels(value):

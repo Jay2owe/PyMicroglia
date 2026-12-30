@@ -116,3 +116,25 @@ def test_video_checks_float32_native_red_background_in_measurement_precision(tmp
     audit=cell_video(measurement,identity=1,output_dir=tmp_path/'movie',frame_width_px=640)
     assert audit['all_outline_totals_match']
     assert audit['decoded_frames']==2 and audit['checked_observed_frames']==[0,1]
+
+
+def test_saved_masks_are_the_ones_measured(tmp_path):
+    import json
+    import pandas as pd
+    import tifffile
+    from pymicroglia.measure.expanded_outlines import analyse, measure
+    random = np.random.default_rng(5)
+    labels = np.zeros((40, 50, 60), np.uint16)
+    for frame in range(40):
+        for cell in range(1, 5):
+            y, x = random.integers(2, 40, 2)
+            labels[frame, y:y + 7, x:x + 6] = cell
+    raw = random.random((43, 50, 60), np.float32) * 90
+    tifffile.imwrite(tmp_path / "labels.tif", labels)
+    tifffile.imwrite(tmp_path / "raw.tif", raw)
+    expected = analyse(raw, labels, source_frame_offset=3)
+    measure(tmp_path / "raw.tif", tmp_path / "labels.tif", output_dir=tmp_path / "out", source_frame_offset=3)
+    assert np.array_equal(tifffile.imread(tmp_path / "out/expanded_labels.tif"), expected["expanded_labels"])
+    saved = pd.read_csv(tmp_path / "out/cell_frame.csv")
+    assert len(saved) == len(expected["table"]) and list(saved) == list(expected["table"])
+    assert "expanded_labels" not in json.loads((tmp_path / "out/manifest.json").read_text())["settings"]

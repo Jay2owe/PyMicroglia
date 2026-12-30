@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 from .mask_io import labels as read_labels, clock
+from .pieces import identities_in
 
 METHOD_VERSION = "2026-09-28-mask-changes-v1"
 
@@ -44,7 +45,7 @@ def analyse(labels, *, identities=None, coordinates="cell", source_frame_offset=
         raise ValueError("coordinates must be 'cell' or 'recording'")
     offset, cadence = clock(source_frame_offset, frame_interval_h)
     labels = read_labels(labels)
-    available = [int(value) for value in np.unique(labels) if value]
+    available = identities_in(labels)
     selected = available if identities is None else list(dict.fromkeys(map(int, identities)))
     if set(selected) - set(available):
         raise ValueError("requested identities are absent from saved labels")

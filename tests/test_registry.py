@@ -147,7 +147,7 @@ def test_binding_a_module_clears_its_pending_actions(monkeypatch,
 
 def test_a_missing_science_module_is_not_an_error():
     """Import failures during build-out are expected and swallowed; other
-    failures are not. Only ImportError is caught in _load_modules."""
+    failures are not. Only ImportError is caught in _Modules._bring."""
     assert isinstance(registry.MODULES, dict)
 
 

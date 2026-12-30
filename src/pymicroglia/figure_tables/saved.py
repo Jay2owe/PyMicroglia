@@ -94,12 +94,12 @@ class Tables:
         return resolve_light_settings(matches[0]) if matches else {}
 
     def stack(self,name):
-        import tifffile
+        from .._frame_reader import open_stack
         paths=[self.run/'stacks'/str(self.stem)/name,self.run/str(self.stem)/'stacks'/name]
         path=next((p for p in paths if p.is_file()),None)
         if path is None:raise FileNotFoundError(f'{name} is unavailable for {self.stem}')
         self.sources.append(path)
-        return tifffile.imread(path)
+        return open_stack(path)
 
     @property
     def movie(self):

@@ -1,18 +1,18 @@
 """Prepare cumulative occupancy classes and their exact field fractions."""
 import numpy as np
 import pandas as pd
-import tifffile
+from .._frame_reader import open_stack
 from .prepared import PreparedViews
 
 
 def prepare(source,options):
     path=source.input_path('labels')
     if path is None:raise ValueError('negative-space needs the labels input recorded in the run manifest')
-    labels=tifffile.imread(path)
+    labels=open_stack(path)
     arrays=[labels];names=['named'];labels_for=['Named cell']
     unclaimed=source.input_path('unclaimed')
     if unclaimed is not None:
-        arrays.append(tifffile.imread(unclaimed));names.append('unclaimed');labels_for.append('Unclaimed foreground')
+        arrays.append(open_stack(unclaimed));names.append('unclaimed');labels_for.append('Unclaimed foreground')
     if any(a.shape!=labels.shape for a in arrays):raise ValueError('Occupancy sources must share one frame-by-row-by-column shape')
     # The code of every pixel only ever gains bits, so one running image counts all frames.
     running=np.zeros(labels.shape[1:],dtype=np.uint16);tallies=np.zeros((len(labels),1<<len(names)),dtype=np.int64)
@@ -42,7 +42,7 @@ def prepare(source,options):
     if options['overlay']:
         raw_path=source.input_path('raw')
         if raw_path is not None:
-            raw=tifffile.imread(raw_path)
+            raw=open_stack(raw_path)
             if raw.ndim!=3 or raw.shape[1:]!=labels.shape[1:] or len(raw)<len(labels):raise ValueError('Raw stack and label stack do not match')
             backgrounds=raw[-len(labels):][frames]
     codes=np.stack(shown);display=np.zeros_like(codes)

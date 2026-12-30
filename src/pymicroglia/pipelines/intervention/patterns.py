@@ -119,7 +119,8 @@ def analyse(prepared,evidence,resolved,chosen):
             aggregation=chosen['aggregation'],**counts(rows))
         recordings.append(item);sample_groups.setdefault((did,first['unit_id']),[]).append(item)
     samples=[]
-    for (did,uid),rows in sorted(sample_groups.items()):
+    # The seeded test shuffles samples in this order. Unit ids change with the data's folder; names do not.
+    for (did,uid),rows in sorted(sample_groups.items(),key=lambda item:(item[0][0],str(item[1][0]['sample']),str(item[1][0]['movie']))):
         first=rows[0];valid=[r for r in rows if r['paired_available']];pair_ids={pid for row in rows for pid in row['cell_pair_ids']}
         cell_rows=[row for row in cells if row['pair_id'] in pair_ids]
         item={key:first[key] for key in ['source_run','unit_id','sample','sample_confirmed','definition_id','reference','target','baseline','target_window']}

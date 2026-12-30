@@ -66,6 +66,24 @@ def test_many_short_batches_start_the_helpers(monkeypatch):
     assert begun[0] is False and begun[-1] is True
 
 
+def test_loading_libraries_does_not_start_the_helpers(monkeypatch):
+    pauses = iter([0.4])
+
+    def slow_at_first(request):
+        time.sleep(next(pauses, 0.01))
+        return True, request
+
+    monkeypatch.setenv(_page_workers.VARIABLE, "2")
+    monkeypatch.setattr(ahead_module, "WORTH_STARTING", 0.3)
+    monkeypatch.setattr(ahead_module, "WORTH_SHARING", 0.0)
+    monkeypatch.setattr(ahead_module, "_answer", slow_at_first)
+    monkeypatch.setattr(ahead_module, "_finished_one", set())
+    with workbench.analysis_session(), _page_workers.helpers(False):
+        ahead_module.answers(["a", "b", "c", "d"])
+        assert not _page_workers.started()
+        assert _page_workers.spend(0) < 0.3
+
+
 def test_a_failed_fit_raises_where_it_is_used():
     hours, values = traces(1)[0]
     bad = ("estimate_one", (hours, values, PARAMS, "lomb"), {"detrend": "no such baseline"})

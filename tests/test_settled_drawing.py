@@ -81,6 +81,23 @@ def test_files_are_unchanged(draw, monkeypatch):
     plt.close("all")
 
 
+def test_side_by_side_axes_make_their_pictures_in_turn(monkeypatch):
+    from matplotlib.image import AxesImage
+    from pymicroglia.visualisation import _settled_drawing
+    figure, both = plt.subplots(1, 2)
+    owner = {}
+    for order in range(12):
+        for side, axes in enumerate(both):
+            owner[axes.imshow(np.zeros((4, 4, 3)), zorder=order)] = side
+    made, plain = [], AxesImage.make_image
+    monkeypatch.setattr(_settled_drawing, "AHEAD", 2)
+    monkeypatch.setattr(AxesImage, "make_image", lambda self, *a, **k: made.append(owner[self]) or plain(self, *a, **k))
+    with settled(figure):
+        figure.savefig(io.BytesIO(), format="png")
+    assert made == [0] * 12 + [1] * 12
+    plt.close(figure)
+
+
 def test_moving_an_axis_between_saves_moves_its_ticks():
     figure, axes = plt.subplots()
     axes.plot([0, 1], [0, 1])

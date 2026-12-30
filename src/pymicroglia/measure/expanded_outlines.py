@@ -6,9 +6,13 @@ import numpy as np
 import pandas as pd
 from scipy.ndimage import distance_transform_edt
 from skimage.segmentation import expand_labels
+from .._frame_reader import MadeStack, open_stack
 from .mask_io import paired, clock
 from .fixed_apertures import digest
 from .pieces import Pieces, identities_in, in_threads, nearest_other_cell, pixels_within, ring_pixels
+
+#: Frames measured together. No cell's numbers depend on another frame.
+TOGETHER = 32
 
 METHOD_VERSION = "2026-10-08-exclusive-expanded-outlines-v2"
 
@@ -84,6 +88,25 @@ def analyse(raw, labels, *, identities=(), source_frame_offset=0,
     foreground. Too little background yields a missing corrected measurement;
     negative corrected totals are retained. No temporal or image filtering.
     """
+    def together(shape, dtype, masks):
+        expanded, end = np.zeros(shape, dtype), 0
+        for some in masks:
+            expanded[end:end + len(some)] = some
+            end += len(some)
+        return expanded
+
+    return _analyse(raw, labels, together, identities=identities, source_frame_offset=source_frame_offset,
+                    frame_interval_h=frame_interval_h, margin_px=margin_px, background_inner_px=background_inner_px,
+                    background_outer_px=background_outer_px, min_background_px=min_background_px,
+                    background_statistic=background_statistic, blocked=blocked)
+
+
+def _analyse(raw, labels, keep, *, identities, source_frame_offset, frame_interval_h, margin_px,
+             background_inner_px, background_outer_px, min_background_px, background_statistic, blocked):
+    """:func:`analyse`, with ``keep(shape, dtype, masks)`` as the answer's enlarged masks.
+
+    ``masks`` gives short runs of finished frames, measured as they are asked for.
+    """
     offset, cadence = clock(source_frame_offset, frame_interval_h)
     check_options(margin_px, background_inner_px, background_outer_px, min_background_px, background_statistic)
     raw, labels = paired(raw, labels, offset)
@@ -91,21 +114,33 @@ def analyse(raw, labels, *, identities=(), source_frame_offset=0,
     chosen = tuple(dict.fromkeys(map(int, identities))) or tuple(sorted(available))
     if not chosen or set(chosen) - available:
         raise ValueError("identities must name existing saved cells")
-    if blocked is not None:
-        blocked = np.asarray(blocked, dtype=bool)
-        if blocked.shape != labels.shape:
-            raise ValueError("blocked stack must match labels")
-    expanded = np.zeros_like(labels)
+    if blocked is not None and tuple(np.shape(blocked)) != tuple(labels.shape):
+        raise ValueError("blocked stack must match labels")
     # Label frames that have an image beside them, and those images.
     low, high = max(0, -offset), min(len(labels), len(raw) - offset)
-    if low < high:
-        seen, images = labels[low:high], raw[low + offset:high + offset]
-        obstacles = blocked[low:high] if blocked is not None else None
-        expand_frames(seen, margin_px, obstacles, expanded[low:high])
-        found = cells_light(images, seen, obstacles, expanded[low:high], margin_px, background_inner_px,
-                            background_outer_px, min_background_px, background_statistic)
-    else:
-        found = {}
+    parts = []
+
+    def measured():
+        for first in range(low, high, TOGETHER):
+            some = slice(first, min(high, first + TOGETHER))
+            seen, images = np.asarray(labels[some]), np.asarray(raw[some.start + offset:some.stop + offset])
+            obstacles = np.asarray(blocked[some], dtype=bool) if blocked is not None else None
+            grown = expand_frames(seen, margin_px, obstacles, np.zeros_like(seen))
+            part = cells_light(images, seen, obstacles, grown, margin_px, background_inner_px,
+                               background_outer_px, min_background_px, background_statistic)
+            if part:
+                parts.append(dict(part, frame=part["frame"] + first - low))
+            yield grown
+
+    def masks():
+        # Frames without an image beside them stay empty.
+        nothing = np.zeros((1, *labels.shape[1:]), labels.dtype)
+        yield from (nothing for _ in range(min(low, len(labels))))
+        yield from measured()
+        yield from (nothing for _ in range(max(high, min(low, len(labels))), len(labels)))
+
+    expanded = keep(labels.shape, labels.dtype, masks())
+    found = {name: np.concatenate([part[name] for part in parts]) for name in parts[0]} if parts else {}
     table = cells_table(found, chosen, len(raw), offset, low, cadence, background_statistic)
     return dict(table=table, expanded_labels=expanded,
                 identities=chosen, source_frame_offset=offset, frame_interval_h=cadence,
@@ -127,14 +162,12 @@ def grown_light(images, bigger, blocked=None, *, inner=4., outer=12., minimum=25
     ``bigger`` is the :class:`~.pieces.Pieces` of the enlarged outlines of ``images``.
     """
     grown = bigger.labels
-    empty = np.empty(grown.shape, dtype=bool)
 
     def free(index):
-        empty[index] = (grown[index] == 0) & np.isfinite(np.asarray(images[index], dtype=float))
-        if blocked is not None:
-            empty[index] &= ~blocked[index]
+        empty = (grown[index] == 0) & np.isfinite(np.asarray(images[index], dtype=float))
+        return empty if blocked is None else empty & ~blocked[index]
 
-    in_threads(free, range(len(grown)))
+    empty = MadeStack(grown.shape, free)
     middle, background = np.full(bigger.size, np.nan), np.full(bigger.size, np.nan)
     background_px = np.zeros(bigger.size, dtype=np.int64)
     for chosen, sizes, ring in ring_pixels(bigger, empty, images, inner, outer):
@@ -251,18 +284,25 @@ def measure(raw, labels, *, output_dir, identities=(), source_frame_offset=0,
         raise OSError("Insufficient space for expanded-outline outputs")
     from pymicroglia.guards import require_measurement
     require_measurement(raw)
-    masks = tifffile.imread(labels)
-    pixels = tifffile.imread(raw)
-    obstacle = tifffile.imread(blocked) if blocked is not None else None
-    result = analyse(pixels, masks, identities=identities, source_frame_offset=source_frame_offset,
+    masks, pixels = open_stack(labels), open_stack(raw)
+    obstacle = open_stack(blocked) if blocked is not None else None
+    maskpath = out / "expanded_labels.tif"
+
+    def save(shape, dtype, runs):
+        out.mkdir(parents=True, exist_ok=True)
+        try:
+            tifffile.imwrite(maskpath, (frame for run in runs for frame in run), shape=shape, dtype=dtype,
+                             compression="zlib", metadata={"axes": "TYX"})
+        except BaseException:
+            maskpath.unlink(missing_ok=True)  # half a file would refuse the next attempt
+            raise
+
+    result = _analyse(pixels, masks, save, identities=identities, source_frame_offset=source_frame_offset,
                      frame_interval_h=frame_interval_h, margin_px=margin_px,
                      background_inner_px=background_inner_px, background_outer_px=background_outer_px,
                      min_background_px=min_background_px, background_statistic=background_statistic, blocked=obstacle)
-    out.mkdir(parents=True, exist_ok=True)
     table = out / "cell_frame.csv"
     result["table"].to_csv(table, index=False)
-    maskpath = out / "expanded_labels.tif"
-    tifffile.imwrite(maskpath, result["expanded_labels"], compression="zlib", metadata={"axes":"TYX"})
     settings = {k:v for k,v in result.items() if k not in {"table", "expanded_labels"}}
     report = dict(method_version=METHOD_VERSION, code_sha256=digest(__file__), claim=claim, inputs=sources,
                   settings=settings, measurement="original pixels; no temporal filtering",

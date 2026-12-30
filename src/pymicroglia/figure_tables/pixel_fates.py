@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any,Mapping,Sequence
 import numpy as np
 import pandas as pd
-import tifffile
+from .._frame_reader import ever, open_stack
 from ..measure.pieces import in_threads
 from .radial import _selected_identities
 from .prepared import PreparedViews
@@ -138,7 +138,7 @@ def prepare(source,options):
     label_path = source.input_path('labels')
     if label_path is None:
         raise ValueError('pixel-fate-flow needs the labels input recorded in the run manifest')
-    labels = tifffile.imread(label_path)
+    labels = open_stack(label_path)
     frame_hours = np.arange(labels.shape[0], dtype=float) * source.interval / 60.0
     requested_names = [str(value) for value in options.get('events')]
     requested_times = np.asarray(options.get('event_times'), dtype=float)
@@ -184,7 +184,7 @@ def prepare(source,options):
         if not 0 <= pair[1] < pair[0] <= 1:
             raise ValueError('each --thresholds pair must satisfy 0 <= transient < core <= 1')
     # Pixels no cell ever reaches have no fate, so the stack is read once and dropped.
-    labels = labels[:, (labels != 0).any(axis=0)][:, None, :]
+    labels = labels[:, ever(labels, lambda frame: frame != 0)][:, None, :]
     present, observed_frames = _frames_present(labels)
     support = pd.DataFrame({'identity': present, 'observed_frames': observed_frames})
     selected = _selected_identities(support, options.get('cells'))

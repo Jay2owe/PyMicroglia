@@ -56,11 +56,11 @@ def implementation_version():
 def representatives(observations, settings):
     """One complete observation per protected group; values never choose the row."""
     rows = []
-    for (role, group), frame in observations.loc[observations.role.isin(['development', 'confirmation'])].groupby(['role', 'group_id'], sort=True):
+    for (role, name, group), frame in observations.loc[observations.role.isin(['development', 'confirmation'])].groupby(['role', 'group', 'group_id'], sort=True):
         eligible = frame.loc[frame.within_range & frame.time_status.eq('recorded') & frame.feature_fraction.eq(1)]
         choice = None
         if len(eligible):
-            rng = np.random.default_rng(int(content_id({'seed': settings['sampling_seed'], 'group': group, 'role': role})[:16], 16))
+            rng = np.random.default_rng(int(content_id({'seed': settings['sampling_seed'], 'group': name, 'role': role})[:16], 16))
             cells = list(eligible.groupby(KEYS, sort=True))
             cell = cells[int(rng.integers(len(cells)))][1].sort_values(['frame_index', 'observation_id'])
             choice = cell.iloc[int(rng.integers(len(cell)))].to_dict()

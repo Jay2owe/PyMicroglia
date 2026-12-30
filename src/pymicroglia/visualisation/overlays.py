@@ -113,8 +113,14 @@ def outline(axis, mask, *, colour: str, width: float = 1.5,
     """One boolean mask as a contour at its own edge."""
     import numpy as np
 
-    axis.contour(np.asarray(mask, float), levels=[0.5], colors=[colour],
-                 linewidths=width, alpha=alpha,
+    mask = np.asarray(mask)
+    y, x = (np.arange(size) for size in mask.shape)
+    if mask.any():
+        # Matplotlib keeps the grid it is given, so hand it the mask's surroundings only.
+        y, x = (np.arange(max(0, some.min() - 1), min(size, some.max() + 2))
+                for some, size in zip(np.nonzero(mask), mask.shape))
+    axis.contour(x, y, np.asarray(mask[y[0]:y[-1] + 1, x[0]:x[-1] + 1], float),
+                 levels=[0.5], colors=[colour], linewidths=width, alpha=alpha,
                  linestyles="--" if dashed else "-")
 
 

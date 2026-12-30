@@ -24,9 +24,11 @@ import pandas as pd
 import tifffile
 
 from .. import store
+from .._frame_reader import open_stack
 from ..tracking import TrackingResult
 from ..tracking.provenance import unpack
 from .context import ChannelStack, MeasurementContext, ObjectStack, Scale
+from .pieces import in_threads
 from .spec import ChannelSpec, MeasureConfig, MovieSpec, ObjectSetSpec, SideTableSpec
 
 __all__ = ["load_movie", "load_channel", "load_valid_mask", "load_object_set",
@@ -41,13 +43,13 @@ def sha256_of(path: str | Path) -> str:
 def _read(path: Path) -> np.ndarray:
     if not path.exists():
         raise FileNotFoundError(f"input not found: {path}")
-    return tifffile.imread(path)
+    return open_stack(path)
 
 
 def _identities(labels: np.ndarray) -> list[int]:
     """Every label the stack uses, lowest first, without sorting all its pixels."""
     if labels.dtype not in (np.uint8, np.uint16):
-        return sorted(int(v) for v in np.unique(labels) if v)
+        return sorted({int(v) for found in in_threads(np.unique, labels) for v in found if v})
     used = np.zeros(int(np.iinfo(labels.dtype).max) + 1, dtype=bool)
     for frame in labels:
         used[frame[frame > 0]] = True

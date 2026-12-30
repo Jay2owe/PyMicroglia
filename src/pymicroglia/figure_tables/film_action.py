@@ -62,7 +62,7 @@ def plans(cell_frame, events, labels, identities, *, span, event_hours, interval
 
 
 def _stacks(tables):
-    import tifffile
+    from .._frame_reader import open_stack
     movie = next((m for m in tables.manifest.get('movies', []) if m['stem']==tables.stem), None)
     if movie is None:
         raise ValueError('Choose stem to identify one recorded movie')
@@ -84,7 +84,7 @@ def _stacks(tables):
                 digest = hashlib.file_digest(handle, 'sha256').hexdigest()
         if digest is not None and digest != record['sha256']:
             raise ValueError(f'{name} stack differs from the recorded input: {path}')
-        stacks[name] = tifffile.imread(path)
+        stacks[name] = open_stack(path)
         tables.sources.append(path)
     if stacks['labels'].ndim != 3:
         raise ValueError('Label stack must have frame, row and column axes')
@@ -167,12 +167,13 @@ def follow(run, *, stem=None, identities=(), events=(), cell_count=6, span='reco
     from ..visualisation.follow import render_frames
     from auto_organotypic.video.encode import write_video
     from .. import store, __version__
+    from .._frame_reader import ever
     # Validate every destination before encoding the first clip.
     for clip in report:
         if Path(clip['path']).exists():
             raise FileExistsError(clip['path'])
     source = store.collection(tables.sources)
-    field = labels.max(axis=0)>0 if locator else None
+    field = ever(labels, lambda frame: frame > 0) if locator else None
     cache = {}
     for clip, entry in zip(clips, report):
         identity = clip['identity']

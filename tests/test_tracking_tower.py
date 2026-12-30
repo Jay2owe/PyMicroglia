@@ -62,7 +62,7 @@ def test_perimeter_surfaces_never_exceed_their_opacity(recording):
     raw, labels, hours, table = tower_inputs(recording)
     data = tt.analyse(labels, raw.astype(float), display_range=(0., 192.), frame_hours=hours, measurements=table,
                       style="perimeter", source_frame_offset=1, tower=tt.settings(snapshot_interval_h=.5))
-    assert data["surfaces"] and max(s["rgba"][..., 3].max() for s in data["surfaces"]) <= .650001
+    assert data["surfaces"] and max(s["rgba"]()[..., 3].max() for s in data["surfaces"]) <= .650001
     assert "not measured membrane" in data["checks"]["interpretation"]
     with pytest.raises(ValueError, match="style"):
         tt.analyse(labels, raw, display_range=(0., 1.), frame_hours=hours, measurements=table, style="dots",

@@ -31,6 +31,7 @@ from .. import registration as _registration
 from .. import segmentation as _segmentation
 from .. import series as _series
 from ..review import Review
+from .._frame_reader import MadeStack
 from . import StackView, StageLog
 
 __all__ = ["Prepared", "prepare", "parity_bundle", "BUNDLE_FILES",
@@ -359,15 +360,12 @@ def _trim_flat_edges(opened, window, review: Review) -> tuple[int, int]:
 
 
 def _reference_planes(opened, block, channel: int):
-    """The registration channel's frames for the block, at full resolution."""
+    """The registration channel's frames for the block, at full resolution, each read when used."""
     import numpy as np
 
     start, end = block
-    frames = np.empty((end - start, opened.shape[2], opened.shape[3]),
-                      np.float32)
-    for index in range(end - start):
-        frames[index] = opened.frame(start + index, channel)
-    return frames
+    return MadeStack((end - start, opened.shape[2], opened.shape[3]),
+                     lambda index: np.array(opened.frame(start + index, channel), np.float32, order="C"))
 
 
 def _registered_channel(opened, store, block, shifts, pad: int, channel: int,

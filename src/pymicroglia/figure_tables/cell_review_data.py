@@ -8,13 +8,15 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-import tifffile
 
+from .._frame_reader import every_nth, open_stack
 from ..measure.cell_signal import analyse as cell_signal
 from ..measure.mask_geometry import crop_size, observations
 from ..measure.pieces import Pieces, frames_at_once, identities_in, in_threads
 
 METHOD_VERSION = "2026-09-28-saved-cell-review-v1"
+#: Frames turned into pictures together.
+TOGETHER = 32
 
 
 def sha256(path: Path) -> str:
@@ -25,13 +27,6 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _stack(path: Path) -> np.ndarray:
-    try:
-        return tifffile.memmap(path, mode="r")
-    except (ValueError, OSError):
-        return tifffile.imread(path)
-
-
 def _range(raw: np.ndarray, requested) -> tuple[float, float]:
     if requested is not None:
         if len(requested) != 2:
@@ -40,7 +35,7 @@ def _range(raw: np.ndarray, requested) -> tuple[float, float]:
         if not np.isfinite([low, high]).all() or high <= low:
             raise ValueError("display_range must be finite and increasing")
         return low, high
-    sample = raw.reshape(-1)[::max(1, raw.size // 1_000_000)]
+    sample = every_nth(raw, max(1, raw.size // 1_000_000))
     sample = sample[np.isfinite(sample)]
     if not len(sample):
         raise ValueError("the raw recording has no finite display pixels")
@@ -72,15 +67,17 @@ def _json_values(values) -> list[float | None]:
 
 
 def prepare(raw, labels, *, title=None, source_frame_offset=0,
-            frame_interval_h=.5, display_lut="red", display_range=None) -> dict:
+            frame_interval_h=.5, display_lut="red", display_range=None, store=None) -> dict:
     """Read frozen single-channel TIFF inputs and prepare all four views.
 
     Offset is the zero-based raw frame containing labels[0]. Source values and
     shapes are never interpolated across absent mask observations. Intensity
     sums use original source pixels, before display contrast mapping.
+    ``store`` replaces each observation by ``store(observation)``, and leaves
+    the frames to be made one after another as they are asked for.
     """
     raw_path, label_path = Path(raw).resolve(), Path(labels).resolve()
-    raw_stack, label_stack = _stack(raw_path), _stack(label_path)
+    raw_stack, label_stack = open_stack(raw_path), open_stack(label_path)
     if raw_stack.ndim != 3 or label_stack.ndim != 3:
         raise ValueError("raw and labels must be single-channel time/y/x TIFF stacks")
     if (not np.issubdtype(raw_stack.dtype, np.number) or
@@ -107,19 +104,23 @@ def prepare(raw, labels, *, title=None, source_frame_offset=0,
     cells = {str(identity): {"id": identity, "observations": [None] * frames,
                             "signal_raw": np.full(frames, np.nan),
                             "area": np.full(frames, np.nan)} for identity in ids}
+    crops = dict.fromkeys(cells, crop_size([]))
     step = frames_at_once((height, width))
     for low_frame in range(0, len(label_stack), step):
         pieces = Pieces(label_stack[low_frame:low_frame + step])
         for identity, frame, item in zip(pieces.label.tolist(), pieces.frame.tolist(), observations(pieces)):
-            cells[str(identity)]["observations"][frame + low_frame + offset] = item
+            crops[str(identity)] = max(crops[str(identity)], crop_size([item]))
+            cells[str(identity)]["observations"][frame + low_frame + offset] = item if store is None else store(item)
     measured = cell_signal(raw_stack, label_stack, source_frame_offset=offset, frame_interval_h=cadence)
     for identity, rows in measured.groupby("identity", sort=False):
         cell = cells[str(int(identity))]
         cell["signal_mean3"] = _json_values(rows.integrated_density_mean3)
         cell["signal_raw"] = _json_values(rows.integrated_density)
         cell["area"] = _json_values(rows.area_px)
-        cell["crop_size_px"] = crop_size(cell["observations"])
+        cell["crop_size_px"] = crops[str(int(identity))]
     low, high = _range(raw_stack, display_range)
+    pictures = (picture for first in range(0, frames, TOGETHER) for picture in
+                in_threads(lambda frame: _png(frame, low, high, display_lut), raw_stack[first:first + TOGETHER]))
     return {"schema_version": 1, "method_version": METHOD_VERSION,
             "title": str(title) if title is not None else raw_path.stem,
             "frame_count": frames, "label_frame_count": len(label_stack),
@@ -130,7 +131,7 @@ def prepare(raw, labels, *, title=None, source_frame_offset=0,
                         "filter": None, "resampling": "nearest", "show_motion_trails": False},
             "sources": {"raw": str(raw_path), "labels": str(label_path)},
             "source_sha256": {"raw": sha256(raw_path), "labels": sha256(label_path)},
-            "frames": in_threads(lambda frame: _png(frame, low, high, display_lut), raw_stack)}
+            "frames": list(pictures) if store is None else pictures}
 
 
 def measurement_rows(payload: dict):

@@ -19,9 +19,11 @@ from functools import cached_property
 
 import numpy as np
 
+from .._frame_reader import FileStack, held_open
 from .._threads import calculating_threads
 
-__all__ = ["Pieces", "Sheet", "pieces_of", "shared", "in_threads", "frames_at_once", "identities_in", "blocks", "ragged",
+__all__ = ["Pieces", "Sheet", "pieces_of", "shared", "in_threads", "frames_at_once", "frames_read_together",
+           "identities_in", "blocks", "ragged",
            "column", "exact_limit", "disk_reach", "ring_pixels", "pixels_within",
            "python_sum", "nearest_cell_sizes", "nearest_other_cell", "linked_components", "links_between"]
 
@@ -32,6 +34,10 @@ THREADS = max(1, min(8, os.cpu_count() or 1))
 
 def in_threads(function, items, threads: int | None = None) -> list:
     """``[function(item) for item in items]`` on threads, results in order."""
+    if isinstance(items, FileStack):
+        # Each thread reads its own frames, so the stack is never in memory together.
+        stack = items
+        return in_threads(lambda index: function(stack[index]), range(len(stack)), threads)
     items = list(items)
     count = min(THREADS if threads is None else threads, len(items))
     if count <= 1:
@@ -42,7 +48,13 @@ def in_threads(function, items, threads: int | None = None) -> list:
 
 def frames_at_once(shape) -> int:
     """How many images of this shape to hold together while reading a movie."""
-    return max(1, min(64, 33_000_000 // max(1, int(shape[0]) * int(shape[1]))))
+    each = max(1, int(shape[0]) * int(shape[1]))
+    return max(1, min(33_000_000 // each, max(THREADS, min(64, 4_200_000 // each))))
+
+
+def frames_read_together(shape) -> int:
+    """How many images of this shape to read at once where threads then share out their cells."""
+    return max(2 * frames_at_once(shape), 33_000_000 // max(1, int(shape[0]) * int(shape[1])))
 
 
 def identities_in(labels) -> list[int]:
@@ -160,7 +172,14 @@ class Pieces:
 
     def values(self, stack: np.ndarray) -> np.ndarray:
         """One value of an image stack per pixel, as 64-bit floats, in piece order."""
-        out = np.empty(len(self.y), dtype=np.float64)
+        if not isinstance(stack, FileStack):
+            return self._values(stack, np.float64)
+        # Several modules ask this of the same file, which cannot change under them.
+        source, held = self.kept("values", lambda: (stack, _fixed(self._values(stack, stack.dtype))))
+        return (held if source is stack else self._values(stack, stack.dtype)).astype(np.float64)
+
+    def _values(self, stack, dtype) -> np.ndarray:
+        out = np.empty(len(self.y), dtype=dtype)
         edges = np.append(self.start, len(self.y))[np.searchsorted(self.frame, np.arange(len(self.labels) + 1))]
 
         def read(index):
@@ -245,6 +264,10 @@ class Sheet:
         self.at = (p.y[self.pixel] + np.repeat(row_shift, counts)) * self.width \
             + p.x[self.pixel] + np.repeat(col_shift, counts)
 
+    def clear(self) -> None:
+        """Forget where the pixels land, once the sheet has been read."""
+        del self.pixel, self.start, self.owner, self.at
+
     def image(self) -> np.ndarray:
         out = np.zeros(self.rows * self.width, dtype=bool)
         out[self.at] = True
@@ -312,25 +335,54 @@ def ring_pixels(pieces: Pieces, empty: np.ndarray, pixels: np.ndarray, inner: fl
     """The empty pixels between two distances of every piece.
 
     Yields ``(pieces, counts, values)`` for a sheet of pieces at a time, values
-    in image order inside each piece. ``empty`` and ``pixels`` are image stacks.
+    in image order inside each piece. ``empty`` and ``pixels`` are image stacks,
+    of which a short run of frames is in memory at a time.
     """
+    step = frames_read_together(pieces.shape)
+    edges = np.searchsorted(pieces.frame, np.arange(0, len(pieces.labels) + step, step))
+    for index, (start, stop) in enumerate(zip(edges[:-1], edges[1:])):
+        if stop > start:
+            first = index * step
+            yield from _some_ring_pixels(pieces, np.arange(start, stop), first, _run_of(empty, first, step),
+                                         _run_of(pixels, first, step), inner, outer)
+
+
+def _run_of(stack, first, count) -> np.ndarray:
+    """``stack[first:first + count]`` in memory, each thread filling its own frames."""
+    if isinstance(stack, np.ndarray):
+        return stack[first:first + count]
+    stop = min(first + count, len(stack))
+    start = np.asarray(stack[first])
+    out = np.empty((stop - first, *start.shape), start.dtype)
+    out[0] = start
+
+    def fill(index):
+        out[index - first] = stack[index]
+    in_threads(fill, range(first + 1, stop))
+    return out
+
+
+def _some_ring_pixels(pieces, some, first, empty, pixels, inner, outer):
+    """:func:`ring_pixels` of ``some`` pieces, whose images are held from frame ``first`` on."""
     pad = int(np.floor(outer)) + 1
     rows, cols = pieces.shape
 
     def work(sheet):
         sheet.place()
-        near, far = disk_reach(sheet.image(), (inner, outer))
+        image = sheet.image()
+        sheet.clear()
+        near, far = disk_reach(image, (inner, outer))
         far &= ~near
         tile, y, x = sheet.field(np.flatnonzero(far))
         inside = (y >= 0) & (y < rows) & (x >= 0) & (x < cols)
         if not inside.all():
             tile, y, x = tile[inside], y[inside], x[inside]
-        frame = pieces.frame[sheet.chosen][tile]
+        frame = pieces.frame[sheet.chosen][tile] - first
         keep = empty[frame, y, x]
         tile = tile[keep]
         values = pixels[frame[keep], y[keep], x[keep]].astype(np.float64)
         return sheet.chosen, np.bincount(tile, minlength=len(sheet.chosen)), values
-    return in_threads(work, pieces.sheets(pad))
+    return in_threads(work, pieces.sheets(pad, some))
 
 
 def pixels_within(pieces: Pieces, margin: float) -> np.ndarray:
@@ -340,7 +392,9 @@ def pixels_within(pieces: Pieces, margin: float) -> np.ndarray:
 
     def count(sheet):
         sheet.place()
-        tile, y, x = sheet.field(np.flatnonzero(disk_reach(sheet.image(), (margin,))[0]))
+        image = sheet.image()
+        sheet.clear()
+        tile, y, x = sheet.field(np.flatnonzero(disk_reach(image, (margin,))[0]))
         inside = (y >= 0) & (y < rows) & (x >= 0) & (x < cols)
         out[sheet.chosen] = np.bincount(tile[inside], minlength=len(sheet.chosen))
     in_threads(count, pieces.sheets(int(np.floor(margin)) + 1))
@@ -430,7 +484,9 @@ class Skeletons:
             kept = skeletonize(sheet.image()).reshape(-1)[sheet.at]
             at = sheet.at[kept]
             a, b = links_between(at, sheet.width, sheet.rows * sheet.width)
-            return sheet.pixel[kept], sheet.owner[kept], sheet.chosen, a, b
+            found = sheet.pixel[kept], sheet.owner[kept], sheet.chosen, a, b
+            sheet.clear()
+            return found
 
         parts = in_threads(thin, pieces.sheets(1))
         pixel, piece, a, b, base = [], [], [], [], 0
@@ -543,7 +599,8 @@ def shared(context):
         return
     context.__dict__["_pieces"] = None
     try:
-        yield
+        with held_open(context.labels, context.raw):
+            yield
     finally:
         context.__dict__.pop("_pieces", None)
 

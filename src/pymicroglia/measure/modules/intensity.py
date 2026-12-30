@@ -23,6 +23,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from pymicroglia._frame_reader import MadeStack
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
 from pymicroglia.measure.pieces import Pieces, in_threads, pieces_of, ring_pixels
@@ -78,9 +79,12 @@ def _backgrounds(context: MeasurementContext, pieces: Pieces, inner: int, outer:
                  minimum: int) -> tuple[np.ndarray, np.ndarray]:
     """:func:`~pymicroglia.measure.signal.ring_background` of every cell in its own window."""
     level, count = np.empty(pieces.size), np.empty(pieces.size, dtype=np.int64)
-    empty = context.labels == 0
-    if context.unclaimed is not None:
-        empty &= ~(context.unclaimed > 0)
+
+    def free(frame):
+        empty = context.labels[frame] == 0
+        return empty if context.unclaimed is None else empty & ~(context.unclaimed[frame] > 0)
+
+    empty = MadeStack(context.labels.shape, free)
     done = np.zeros(pieces.size, dtype=bool)
     if inner >= 0 and outer >= 0:
         for chosen, sizes, ring in ring_pixels(pieces, empty, context.raw, inner, outer):

@@ -5,6 +5,7 @@ interval sits behind its earlier plane and above its later one.
 """
 from ._contract import Drawn
 from . import colour
+from .._late_images import late_image
 
 
 def tower(figure, data, *, style=None, **options):
@@ -18,8 +19,8 @@ def tower(figure, data, *, style=None, **options):
     ax = figure.add_axes([.015, .015, .97, .955])
     ax.set_facecolor(colour("white"))
     for plane in data["planes"]:
-        ax.imshow(plane["rgba"], origin="upper", extent=plane["extent"], interpolation="nearest",
-                  transform=Affine2D.from_values(*plane["transform"]) + ax.transData, zorder=plane["zorder"])
+        late_image(ax, plane["rgba"], origin="upper", extent=plane["extent"], interpolation="nearest",
+                   transform=Affine2D.from_values(*plane["transform"]) + ax.transData, zorder=plane["zorder"])
         ax.text(*plane["label_xy"], plane["label"], ha="left", va="center",
                 fontsize=layout["time_label_size"], fontweight="bold")
     for line in data["outlines"]:
@@ -28,8 +29,8 @@ def tower(figure, data, *, style=None, **options):
         ax.add_collection(LineCollection(group["segments"], colors=group["colours"], linewidths=group["widths"],
                                          zorder=group["zorder"], capstyle="round"))
     for surface in data["surfaces"]:
-        ax.imshow(surface["rgba"], extent=surface["extent"], origin="lower", interpolation="bilinear",
-                  zorder=surface["zorder"])
+        late_image(ax, surface["rgba"], extent=surface["extent"], origin="lower", interpolation="bilinear",
+                   zorder=surface["zorder"])
     ink = colour("black")
     for start, end in layout["arrows"]:
         ax.annotate("", xy=tuple(end), xytext=tuple(start), zorder=100,

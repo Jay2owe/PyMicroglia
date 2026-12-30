@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
+from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Mapping
@@ -94,23 +95,70 @@ MODULE_NAMES: tuple[str, ...] = (
 )
 
 
-def _load_modules() -> dict[str, ModuleType]:
-    """Import whichever science modules exist. A missing one is not an error.
+class _Modules(dict):
+    """Whichever science modules exist, each imported when it is first asked for.
 
-    ``ImportError`` here means "that stage has not landed yet", which is the
-    normal state during the build-out. Anything else is a real fault in a module
-    that does exist, and is allowed to propagate.
+    Looking up one action must not load the libraries of every other one.
+    Reading the whole mapping imports them all. ``ImportError`` means "that
+    stage has not landed yet" and leaves the module out. Anything else is a
+    real fault in a module that does exist, and is allowed to propagate.
     """
-    found: dict[str, ModuleType] = {}
-    for name in MODULE_NAMES:
-        try:
-            found[name] = importlib.import_module(f"pymicroglia.{name}")
-        except ImportError:
-            continue
-    return found
+
+    def __init__(self, names):
+        super().__init__()
+        self._waiting = dict.fromkeys(names)
+
+    def _bring(self, name):
+        if name in self._waiting:
+            try:
+                module = importlib.import_module(f"pymicroglia.{name}")
+            except ImportError:
+                module = None
+            if name in self._waiting:
+                del self._waiting[name]
+                if module is not None:
+                    super().__setitem__(name, module)
+
+    def _all(self):
+        for name in list(self._waiting):
+            self._bring(name)
+        return self
+
+    def __contains__(self, name):
+        self._bring(name)
+        return super().__contains__(name)
+
+    def __getitem__(self, name):
+        self._bring(name)
+        return super().__getitem__(name)
+
+    def get(self, name, default=None):
+        self._bring(name)
+        return super().get(name, default)
+
+    def __setitem__(self, name, module):
+        self._waiting.pop(name, None)
+        super().__setitem__(name, module)
+
+    def __iter__(self):
+        self._all()
+        return super().__iter__()
+
+    def __len__(self):
+        self._all()
+        return super().__len__()
+
+    def keys(self):
+        return dict.keys(self._all())
+
+    def values(self):
+        return dict.values(self._all())
+
+    def items(self):
+        return dict.items(self._all())
 
 
-MODULES: dict[str, ModuleType] = _load_modules()
+MODULES: dict[str, ModuleType] = _Modules(MODULE_NAMES)
 
 FIX_HINT = (
     "Actions bind by dotted name to modules that arrive stage by stage. "
@@ -356,10 +404,11 @@ def build_registry(reference_dir=None):
         "pymicroglia",
         version=__version__,
         params=list(catalogue.param_docs()),
-        modules=MODULES,
         reference_dir=reference_dir,
         fix_hint=FIX_HINT,
     )
+    # Assigned rather than passed: the kit copies what it is given, which would import every module.
+    registry.modules = MODULES
     covered = _covered_functions()
     for entry in catalogue.actions():
         registry.add(entry["name"], ak.ActionSpec(
@@ -373,46 +422,62 @@ def build_registry(reference_dir=None):
     return registry
 
 
-def _covered_functions() -> dict[str, tuple[str, ...]]:
+def _covered_functions() -> dict[str, "_Covers"]:
     """Which public functions each action is the agent-facing route to.
 
-    Computed from the bindings rather than typed out, so it cannot rot: a module
-    is covered by the actions bound to it, and every public function in that
-    module is a step inside one of them. ``segmentation.somata_by_prominence``
-    is not a thing to call â€” it is part of what ``segment`` does.
-
-    This is what stops ``discover`` reporting a hundred helpers as "a public
-    function nobody exposed". That check earns its keep on a project whose
-    action layer is behind its backend; here the twenty-six actions *are* the
-    surface, and the catalogue is generated from the protocols they were copied
-    from. What stays live is the check that matters â€” an action bound to a name
-    that has since moved.
+    The first action alphabetically of a module carries the claim to every
+    public function there. Which action does so does not matter to any reader;
+    that the module is covered at all does.
     """
     by_module: dict[str, list[str]] = {}
     for entry in catalogue.actions():
-        module_name = str(entry["method"]).rpartition(".")[0]
-        by_module.setdefault(module_name, []).append(entry["name"])
+        by_module.setdefault(str(entry["method"]).rpartition(".")[0], []).append(entry["name"])
+    return {min(actions): _Covers(name) for name, actions in by_module.items()}
 
-    covered: dict[str, tuple[str, ...]] = {}
-    for module_name, actions in by_module.items():
-        module = MODULES.get(module_name)
-        if module is None:
-            continue
-        # Functions only. A dataclass in the same module is a return type, not
-        # something an action could be the route to, and claiming to cover one
-        # makes the kit look for a function by that name and not find it.
-        public = sorted(
-            name for name in dir(module)
-            if not name.startswith("_")
-            and inspect.isfunction(getattr(module, name, None))
-            and getattr(getattr(module, name), "__module__", "")
-            == module.__name__
-        )
-        # All of them to the first action alphabetically. Which action carries
-        # the claim does not matter to any reader; that the module is covered
-        # at all does.
-        covered[sorted(actions)[0]] = tuple(public)
-    return covered
+
+class _Covers(Sequence):
+    """Which public functions one action is the agent-facing route to.
+
+    Read from the module when somebody looks, so it cannot rot: a module is
+    covered by the actions bound to it, and every public function in that
+    module is a step inside one of them. ``segmentation.somata_by_prominence``
+    is not a thing to call: it is part of what ``segment`` does.
+
+    This is what stops ``discover`` reporting a hundred helpers as "a public
+    function nobody exposed". What stays live is the check that matters: an
+    action bound to a name that has since moved.
+    """
+
+    def __init__(self, module_name):
+        self._module_name, self._found = module_name, None
+
+    def _names(self):
+        if self._found is None:
+            module = MODULES.get(self._module_name)
+            # Functions only. A dataclass in the same module is a return type, not
+            # something an action could be the route to, and claiming to cover one
+            # makes the kit look for a function by that name and not find it.
+            self._found = () if module is None else tuple(sorted(
+                name for name in dir(module)
+                if not name.startswith("_")
+                and inspect.isfunction(getattr(module, name, None))
+                and getattr(getattr(module, name), "__module__", "") == module.__name__))
+        return self._found
+
+    def __getitem__(self, index):
+        return self._names()[index]
+
+    def __len__(self):
+        return len(self._names())
+
+    def __eq__(self, other):
+        return self._names() == (other._names() if isinstance(other, _Covers) else other)
+
+    def __hash__(self):
+        return hash(self._names())
+
+    def __repr__(self):
+        return repr(self._names())
 
 
 REGISTRY = build_registry()

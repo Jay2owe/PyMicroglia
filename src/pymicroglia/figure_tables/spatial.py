@@ -3,7 +3,7 @@ from ..measure.signal import DEFAULT_REPORTER_METRIC
 import json
 import numpy as np
 import pandas as pd
-import tifffile
+from .._frame_reader import open_stack
 from ..measure import spatial as measurements
 from .. import workbench
 from ..measure.modules.rhythms import DEFAULTS as RHYTHM_DEFAULTS
@@ -220,7 +220,7 @@ def prepare(source, options, kind):
         source = source.input_path('labels')
         if source is None:
             raise ValueError('this plot needs the label movie recorded in the run manifest')
-        labels = tifffile.imread(source)
+        labels = open_stack(source)
         if labels.shape != (len(hours), *cfg['shape']):
             raise ValueError('the label movie does not match the analysed frames and field')
     if kind == 'expansion':
@@ -302,14 +302,14 @@ def prepare(source, options, kind):
         foot += 'Edges are proximity, not measured contact. Complete traces are shuffled within coverage strata. '
         foot += 'One field-level association test; neither cell pairs nor pixels are independent experimental replicates.'
     elif kind == 'gaps':
-        domain, age, coverage = measurements.coverage_gaps(labels > 0, hours)
+        domain, age, longest, coverage = measurements.gaps_at(labels, hours, indices)
         yy, xx = np.nonzero(domain)
         if not len(xx):
             raise ValueError('no occupied tissue in this label movie')
-        data = pd.concat([pd.DataFrame(dict(record='pixel', tile=tile, hours=hours[index], x=xx, y=yy, value=age[index, yy, xx])) for tile, index in enumerate(indices)], ignore_index=True)
+        data = pd.concat([pd.DataFrame(dict(record='pixel', tile=tile, hours=hours[index], x=xx, y=yy, value=age[tile, yy, xx])) for tile, index in enumerate(indices)], ignore_index=True)
         shown_coverage = coverage if cfg['show_history'] else coverage.iloc[indices]
         data = pd.concat([data, shown_coverage.assign(record='coverage')], ignore_index=True)
-        limits = (0, max(float(np.nanmax(age)), float(np.median(np.diff(hours)))))
+        limits = (0, max(longest, float(np.median(np.diff(hours)))))
         cfg['value_label'] = 'Hours since last observed occupancy (0 = occupied)'
         subtitle = 'Time since last tracked occupancy.'
         auxiliary['coverage.csv'] = coverage

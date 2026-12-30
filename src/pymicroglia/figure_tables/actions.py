@@ -9,8 +9,8 @@ _figure_progress = ContextVar('pymicroglia_figure_progress', default=None)
 
 
 def _plain_columns(table):
-    """``table.to_dict("list")``, leaving columns of decimals as they are."""
-    plain = {"f": lambda column: column, "i": lambda column: column.tolist(), "u": lambda column: column.tolist()}
+    """``table.to_dict("list")``, leaving columns of numbers as they are."""
+    plain = {"f": lambda column: column, "i": lambda column: column, "u": lambda column: column}
     return {name: plain[column.dtype.kind](column) if column.dtype.kind in plain
             else column.to_frame().to_dict("list")[name] for name, column in table.items()}
 
@@ -126,6 +126,8 @@ def draw(key, run, *, stem=None, view=None, theme="pyflash", output_dir=None,
                 table=table.rename(columns={'view':'source_view'})
             table.insert(0, "view", item.key)
             frames.append(table)
+            del table, result
+            prepared[item.key] = None
         recorded = source.manifest.get('figures',{}).get(spec.slug,{})
         wording = resolve({'title':spec.title,'claim':spec.claim,
                            **getattr(prepared,'wording',{})},recorded,text)
@@ -134,14 +136,20 @@ def draw(key, run, *, stem=None, view=None, theme="pyflash", output_dir=None,
         if fig_width_in is not None or fig_height_in is not None:
             width, height = figure.get_size_inches()
             figure.set_size_inches(fig_width_in or width, fig_height_in or height)
-        table = pd.concat(frames, ignore_index=True)
+        if len(frames) == 1:
+            table = frames[0]
+            table.index = pd.RangeIndex(len(table))
+        else:
+            table = pd.concat(frames, ignore_index=True)
+        frames.clear()
+        table = _plain_columns(table)
         folder = Path(output_dir) if output_dir else Path(run) / "figures" / key
         name = source.stem or "pooled"
         if view is not None:
             name += "_" + view
         if progress:
             progress({'stage': 'saving figures and evidence'})
-        result = panels.save(figure, folder / name, table=_plain_columns(table),
+        result = panels.save(figure, folder / name, table=table, empty_table=True,
             sources=source.sources+[spec.source], settings={**settings,"view":view,"theme":theme,
                 "text":{slot:getattr(wording,slot) for slot in wording.sources},
                 "text_sources":wording.sources,"fig_width_in":fig_width_in,"fig_height_in":fig_height_in},

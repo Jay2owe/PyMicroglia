@@ -54,6 +54,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from pymicroglia._frame_reader import ever
 from pymicroglia.measure.fields import ground_within
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
@@ -213,7 +214,7 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
 
     ground_choice = str(params["density_ground"])
     if ground_choice == "ever_occupied":
-        ground = np.any(labels > 0, axis=0)
+        ground = ever(labels, lambda frame: frame > 0)
     elif ground_choice == "field":
         ground = np.ones(field, dtype=bool)
     else:

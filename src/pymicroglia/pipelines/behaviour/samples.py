@@ -133,8 +133,8 @@ def compare_samples(units, options):
     for pair in contrasts:
         for question_id, population in units.loc[units.metric.isin(settings['metrics'])].groupby('question_id', sort=True):
             eligible = population.loc[population.independent_of_state_choice & population.value.notna()]
-            left = eligible.loc[eligible.condition.eq(pair['reference'])].sort_values('unit_id')
-            right = eligible.loc[eligible.condition.eq(pair['target'])].sort_values('unit_id')
+            left = eligible.loc[eligible.condition.eq(pair['reference'])].sort_values(['sample', 'unit_id'])
+            right = eligible.loc[eligible.condition.eq(pair['target'])].sort_values(['sample', 'unit_id'])
             descriptive = population.loc[population.sample_confirmed & population.value.notna()]
             all_left = descriptive.loc[descriptive.condition.eq(pair['reference'])]
             all_right = descriptive.loc[descriptive.condition.eq(pair['target'])]

@@ -39,7 +39,7 @@ from scipy import ndimage as ndi
 
 from pymicroglia.measure.context import MeasurementContext
 from pymicroglia.measure.declare import Column, Output, measurement
-from pymicroglia.measure.pieces import (Pieces, blocks, exact_limit, in_threads, linked_components,
+from pymicroglia.measure.pieces import (Pieces, blocks, exact_limit, frames_read_together, in_threads, linked_components,
                                          pieces_of)
 
 #: Bumped when this module's arithmetic changes; recorded in the run record.
@@ -58,6 +58,8 @@ DEFAULTS = {
 #: one's summary columns carry. Written out as data rather than branched on in
 #: three places, so adding a third scaling stays a one-line change.
 SCALINGS = ("cell", "global")
+#: Pixels whose rings are worked out in one go.
+PIXELS_TOGETHER = 250_000
 SUFFIX = {"cell": "_scale_cell", "global": "_scale_global"}
 
 
@@ -109,6 +111,39 @@ def _ring_of(distance: np.ndarray, width: np.ndarray, n_rings: int) -> np.ndarra
     return ring
 
 
+def _runs(count):
+    """Neighbouring pieces taken together, as slices of the pieces and of their pixels."""
+    ends = np.cumsum(count)
+    first, total = 0, 0
+    while first < len(ends):
+        last = max(first + 1, int(np.searchsorted(ends, total + PIXELS_TOGETHER, side="right")))
+        yield slice(first, last), slice(total, int(ends[last - 1]))
+        first, total = last, int(ends[last - 1])
+
+
+def _distances(pieces: Pieces, centre_y, centre_x) -> np.ndarray:
+    """How far every pixel is from the centre of its own piece."""
+    out = np.empty(len(pieces.y))
+    for some, pixels in _runs(pieces.count):
+        count = pieces.count[some]
+        np.hypot(pieces.y[pixels] - np.repeat(centre_y[some], count),
+                 pieces.x[pixels] - np.repeat(centre_x[some], count), out=out[pixels])
+    return out
+
+
+def _occupied(distances, count, width_px, n_rings: int) -> np.ndarray:
+    """How many of its own pixels each piece has in each ring."""
+    out = np.empty((len(count), n_rings), dtype=np.int64)
+    for some, pixels in _runs(count):
+        size = some.stop - some.start
+        owner = np.repeat(np.arange(size), count[some])
+        ring = _ring_of(distances[pixels], width_px[some][owner], n_rings)
+        inside = ring < n_rings
+        out[some] = np.bincount(owner[inside] * n_rings + ring[inside],
+                                minlength=size * n_rings).reshape(-1, n_rings)
+    return out
+
+
 def _ring_areas(labels, pieces: Pieces, centre_y, centre_x, widths, n_rings: int, exclude_others: bool):
     """How many image pixels each ring of each piece holds, one table per ring width.
 
@@ -119,11 +154,8 @@ def _ring_areas(labels, pieces: Pieces, centre_y, centre_x, widths, n_rings: int
     reach = np.minimum(reach, longest)
     rows, cols = pieces.shape
     out = [np.zeros((pieces.size, n_rings), dtype=np.int64) for _ in widths]
-    order = np.argsort(reach, kind="stable")
-    side = 2 * reach[order] + 2
 
-    def work(part):
-        chosen = order[part]
+    def work(chosen, held, first):
         span = np.arange(-int(reach[chosen].max()), int(reach[chosen].max()) + 2)
         y = np.floor(centre_y[chosen]).astype(np.int64)[:, None] + span
         x = np.floor(centre_x[chosen]).astype(np.int64)[:, None] + span
@@ -135,7 +167,7 @@ def _ring_areas(labels, pieces: Pieces, centre_y, centre_x, widths, n_rings: int
             a, b = max(top, 0), min(top + len(span), rows)
             c, d = max(left, 0), min(left + len(span), cols)
             if exclude_others:
-                here = labels[pieces.frame[index], a:b, c:d]
+                here = held[pieces.frame[index] - first, a:b, c:d]
                 free[k, a - top:b - top, c - left:d - left] = (here == 0) | (here == pieces.label[index])
             else:
                 free[k, a - top:b - top, c - left:d - left] = True
@@ -152,7 +184,14 @@ def _ring_areas(labels, pieces: Pieces, centre_y, centre_x, widths, n_rings: int
             counts[chosen] = np.bincount(ring[free], minlength=len(chosen) * (n_rings + 1)) \
                 .reshape(len(chosen), n_rings + 1)[:, :n_rings]
 
-    in_threads(work, blocks(side * side, 250_000))
+    # Squares of similar size are worked out together, from a short run of frames.
+    step = frames_read_together(pieces.shape)
+    for first in range(0, len(labels), step):
+        start, stop = np.searchsorted(pieces.frame, (first, first + step))
+        order = start + np.argsort(reach[start:stop], kind="stable")
+        side = 2 * reach[order] + 2
+        held = np.asarray(labels[first:first + step]) if exclude_others else None
+        in_threads(lambda part: work(order[part], held, first), blocks(side * side, 250_000))
     return out
 
 
@@ -341,8 +380,7 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
     if not pieces.size:
         return {"sholl": pd.DataFrame([]), "sholl_reach": pd.DataFrame([])}
     centre_y, centre_x = _centres(pieces, context.raw, str(params["centre"]))
-    distances = np.hypot(pieces.y - np.repeat(centre_y, pieces.count),
-                         pieces.x - np.repeat(centre_x, pieces.count))
+    distances = _distances(pieces, centre_y, centre_x)
     reach_px = np.empty(pieces.size)
     for _, some, table in pieces.by_size():
         reach_px[some] = np.percentile(distances[table], 95, axis=1)
@@ -368,18 +406,14 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
 
     annulus = _ring_areas(context.labels, pieces, centre_y, centre_x, list(widths.values()), n_rings,
                           bool(params["exclude_other_identities"]))
-    owner = np.repeat(np.arange(pieces.size), pieces.count)
     skeleton = pieces.skeleton()
     hours = context.scale.hours(pieces.frame + context.source_frame_offset)
     length = context.scale.length
-    every = pieces.size * n_rings
 
     profiles, summaries = [], {}
     for scaling, areas in zip(SCALINGS, annulus):
         width_px = widths[scaling]
-        ring = _ring_of(distances, width_px[owner], n_rings)
-        inside = ring < n_rings
-        occupied = np.bincount(owner[inside] * n_rings + ring[inside], minlength=every).reshape(-1, n_rings)
+        occupied = _occupied(distances, pieces.count, width_px, n_rings)
         edges = np.arange(n_rings + 1) * width_px[:, None]
         intersections = _crossings(skeleton, distances[skeleton.pixel], edges, pieces.size)
         with np.errstate(divide="ignore", invalid="ignore"):

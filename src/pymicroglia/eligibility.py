@@ -16,6 +16,8 @@ from typing import Any, Iterable, Sequence
 import numpy as np
 import tifffile
 
+from ._frame_reader import FileStack, open_stack
+from .measure.pieces import in_threads
 from .tracking.contract import sha256_of
 
 METHOD_VERSION = "2026-09-24-cell-eligibility-v2"
@@ -111,13 +113,16 @@ def audit(labels: np.ndarray, *, frame_interval_h: float,
     so a late arrival or early disappearance counts as missing data even though
     it is not an internal tracking gap.
     """
-    values = np.asarray(labels)
+    values = labels if isinstance(labels, FileStack) else np.asarray(labels)
     if values.ndim != 3:
         raise ValueError(f"eligibility needs a (T,Y,X) label stack; got {values.shape}")
-    identities = sorted(int(value) for value in np.unique(values) if int(value) > 0)
+    seen: dict[int, np.ndarray] = {}
+    for index, found in enumerate(in_threads(np.unique, values)):
+        for value in found.tolist():
+            if int(value) > 0:
+                seen.setdefault(int(value), np.zeros(len(values), bool))[index] = True
     rows: list[dict[str, Any]] = []
-    for identity in identities:
-        present = np.any(values == identity, axis=(1, 2))
+    for identity, present in sorted(seen.items()):
         rows.append({"identity": identity, **audit_presence(
             present, frame_interval_h=frame_interval_h,
             max_gap_hours=max_gap_hours, max_gap_frames=max_gap_frames,
@@ -168,7 +173,7 @@ def evaluate(source, *, output_dir=None, frame_interval_h: float,
     path = Path(source)
     if not path.is_file():
         raise FileNotFoundError(path)
-    labels = np.asarray(tifffile.imread(path))
+    labels = open_stack(path)
     destinations = _destinations(exclude_from)
     rows = audit(labels, frame_interval_h=frame_interval_h,
                  max_gap_hours=max_gap_hours,
@@ -194,8 +199,8 @@ def evaluate(source, *, output_dir=None, frame_interval_h: float,
     for destination in DESTINATIONS:
         if destination in destinations:
             view = folder / f"{path.stem}_{destination}_eligible_labels.tif"
-            tifffile.imwrite(view, _filtered(labels, rejected),
-                             photometric="minisblack")
+            tifffile.imwrite(view, (_filtered(frame, rejected) for frame in labels),
+                             shape=labels.shape, dtype=labels.dtype, photometric="minisblack")
             views[destination] = {
                 "labels": str(view), "filtered": True,
                 "sha256": sha256_of(view),

@@ -136,6 +136,10 @@ WRITES = (
 )
 
 
+#: Pixels compared with the frame before in one go.
+PIXELS_TOGETHER = 1_000_000
+
+
 @measurement(
     name="surveillance",
     description="Per-cell pixel turnover between frames: processes extending and retracting",
@@ -162,10 +166,14 @@ def measure(context: MeasurementContext) -> dict[str, pd.DataFrame]:
 
     last = before[chosen]
     area, last_area = pieces.count[chosen], pieces.count[last]
-    pixel = pieces.pixels(chosen)
-    owner = np.repeat(np.arange(len(chosen)), area)
-    still = labels[pieces.frame[last][owner], pieces.y[pixel], pieces.x[pixel]] == pieces.label[chosen][owner]
-    held = np.bincount(owner[still], minlength=len(chosen))
+    held = np.empty(len(chosen), dtype=np.int64)
+    runs = np.flatnonzero(np.diff(np.cumsum(area) // PIXELS_TOGETHER)) + 1
+    for some in np.split(np.arange(len(chosen)), runs):
+        pixel = pieces.pixels(chosen[some])
+        owner = np.repeat(np.arange(len(some)), area[some])
+        still = (labels[pieces.frame[last[some]][owner], pieces.y[pixel], pieces.x[pixel]]
+                 == pieces.label[chosen[some]][owner])
+        held[some] = np.bincount(owner[still], minlength=len(some))
     gained, lost = area - held, last_area - held
     changed = gained + lost
     with np.errstate(divide="ignore", invalid="ignore"):

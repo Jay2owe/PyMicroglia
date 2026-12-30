@@ -274,24 +274,46 @@ The fixed denominator is pixels occupied at least once while measurable.
 Unobserved frames are neither empty nor occupied; gap durations are sampled
     upper bounds on vacancy duration, not exact departure/return times.
 """
-    occupied = np.asarray(occupied, bool)
+    domain, age, _, table = gaps_at(np.asarray(occupied, bool), hours, None, valid)
+    return domain, age, table
+
+
+def gaps_at(occupied, hours, frames=None, valid=None):
+    """:func:`coverage_gaps` with ages of the named frames only, and the longest age of all.
+
+    ``occupied`` may be a label stack; a pixel is occupied where it is above zero.
+    """
     hours = np.asarray(hours, float)
     if occupied.ndim != 3 or len(hours) != len(occupied) or np.any(np.diff(hours) <= 0):
         raise ValueError("occupancy must be frame x y x x with increasing frame hours")
-    valid = np.ones(occupied.shape, bool) if valid is None else np.broadcast_to(valid, occupied.shape)
-    domain = (occupied & valid).any(axis=0)
+    everywhere = np.ones(occupied.shape[1:], bool)
+    valid = [everywhere] * len(hours) if valid is None else np.broadcast_to(valid, occupied.shape)
+    domain = np.zeros(occupied.shape[1:], bool)
+    for i in range(len(hours)):
+        domain |= (occupied[i] > 0) & valid[i]
     last = np.full(occupied.shape[1:], np.nan)
-    age = np.full(occupied.shape, np.nan, dtype=np.float32)
+    frames = range(len(hours)) if frames is None else [int(frame) for frame in frames]
+    wanted, longest = {}, np.float32(np.nan)
+    for place, frame in enumerate(frames):
+        wanted.setdefault(frame, []).append(place)
+    age = np.full((len(frames), *occupied.shape[1:]), np.nan, dtype=np.float32)
     records = []
     for i, hour in enumerate(hours):
         last[~valid[i]] = np.nan
-        present = occupied[i] & valid[i] & domain
-        vacant = ~occupied[i] & valid[i] & domain
+        held = occupied[i] > 0
+        present = held & valid[i] & domain
+        vacant = ~held & valid[i] & domain
         last[present] = hour
-        age[i, present] = 0
-        age[i, vacant] = hour - last[vacant]
+        since = (hour - last[vacant]).astype(np.float32)
+        if present.any():
+            longest = np.fmax(longest, np.float32(0))
+        if since.size:
+            longest = np.fmax(longest, np.fmax.reduce(since))
+        for place in wanted.get(i, ()):
+            age[place, present] = 0
+            age[place, vacant] = since
         denom = int((domain & valid[i]).sum())
         records.append(dict(hours=hour, frame_index=i, measurable_pixels=denom,
                             occupied_pixels=int(present.sum()), vacant_pixels=int(vacant.sum()),
                             value=float(present.sum() / denom) if denom else np.nan))
-    return domain, age, pd.DataFrame(records)
+    return domain, age, float(longest), pd.DataFrame(records)

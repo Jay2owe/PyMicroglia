@@ -15,6 +15,11 @@ Open the generated `index.html` for linked outcomes, figures, and exclusions.
 Changing presentation reads the exact saved results; it does not silently rerun
 scientific calculations. Keep the shared ledgers with copied evidence.
 
+Sample tests that shuffle at random use a fixed `seed`, and shuffle samples in the order
+of their names. The same data and settings therefore give the same p-value wherever the
+data are kept. Renaming samples or changing the seed can still move the p-value slightly;
+a larger `resamples` makes that movement smaller.
+
 ## Example to inspect
 
 ![Intervention response overview with synthetic data](../plots/images/intervention_response_overview.webp){ loading=lazy }

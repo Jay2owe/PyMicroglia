@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.0 - 2026-12-30
+
+The same data and settings now give the same p-values, whichever folder the data are in.
+Heavy actions also use less memory.
+
+- **Fixed: some results changed when data moved to another folder or were measured
+  again.** These analyses shuffle samples, or pick frames and traces, with a fixed seed.
+  They did so in an order that came partly from the run's identity. They now use the
+  names of samples, recordings and cells. Expect small changes from earlier versions in:
+  - `intervention_response`: p-values and intervals of paired responses and of
+    independent control comparisons.
+  - `behaviour_states`: the frames a state model learns from and the frame that stands
+    for each held-out group, so the states themselves can differ. Also p-values and
+    intervals of group comparisons.
+  - `spatial_coordination`: p-values and intervals of sample comparisons.
+  - `method_audit`: the representative traces chosen and the noise in made-up traces.
+  Tests that try every possible arrangement of the samples give the same p-value as before.
+- Less memory, with the same results. On a made-up recording of 60 cells and 480 frames,
+  `cell_review` used 216 MB instead of 1,491, `measure` 689 MB instead of 2,105 and
+  `tracking_tower` 2.0 GB instead of 9.2. Most other actions changed less: the middle
+  saving at that size was 1.2 times.
+
 ## 0.9.1 - 2026-12-28
 
 Recordings that already finished with their final corrections give the same results.

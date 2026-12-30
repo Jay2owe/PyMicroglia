@@ -26,7 +26,7 @@ def analyse(raw, labels, *, source_frame_offset=0, frame_interval_h=.5, backgrou
     bigger = np.full((3, *signal.shape), np.nan)
     step = frames_at_once(labels.shape[1:])
     for low in range(0, len(labels), step):
-        masks, images = np.asarray(labels[low:low + step]), raw[low + offset:low + offset + step]
+        masks, images = np.asarray(labels[low:low + step]), np.asarray(raw[low + offset:low + offset + step])
         cells = Pieces(masks)
         if not cells.size:
             continue

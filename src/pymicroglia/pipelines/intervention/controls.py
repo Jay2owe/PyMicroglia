@@ -70,7 +70,7 @@ def compare_units(data,resolved,settings):
             chosen={'reference':[row[1] for row in complete],'target':[row[2] for row in complete]}
         else:
             if any(row['reference_sample'] in all_samples['reference'] and row['target_sample'] in all_samples['target'] for row in relevant):refusal.append('Declared matching between these groups cannot be ignored by an independent-sample test')
-            chosen={role:sorted(group.values(),key=lambda row:row['unit_id']) for role,group in eligible.items()}
+            chosen={role:sorted(group.values(),key=lambda row:row['sample']) for role,group in eligible.items()}
         if set(row['unit_id'] for row in chosen['reference'])&set(row['unit_id'] for row in chosen['target']):raise ValueError('One biological sample occurs in both sides of a contrast')
         if not chosen['reference'] or not chosen['target']:refusal.append('No confirmed eligible biological units on at least one side of the comparison')
         evidence={'method':'none'} if refusal else spec['evidence']

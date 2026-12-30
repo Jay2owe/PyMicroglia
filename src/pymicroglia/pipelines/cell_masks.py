@@ -40,6 +40,7 @@ import numpy as np
 
 #: The window the weights were trained on, in hours. Read from the same place
 #: the model reads it, so the two cannot drift apart.
+from .._frame_reader import mean_frame
 from ..learned_mask.scale import WINDOW_HOURS
 
 #: Beside the masks, naming what produced them. A mask whose recipe is not next
@@ -273,7 +274,7 @@ def mask_still(prepared: Any, folder: Path, notes: Any = None, *,
 
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    picture = np.asarray(prepared.dluc, np.float32).mean(0)
+    picture = mean_frame(np.asarray(prepared.dluc, np.float32))
     chosen, cut, backend = mask_methods.configure(method, weights, cut, method_options)
 
     asked = {"cut": cut,

@@ -303,7 +303,11 @@ def resolve_request(request: AuditRequest, **kwargs) -> ResolvedAuditRequest:
         missing = ~np.isfinite(frame[measurement.column].to_numpy(dtype=float))
         span = float(hours[-1] - hours[0]) if len(hours) else 0.
         missing_fraction = float(missing.mean()) if len(hours) else 1.
-        metadata = {**plain(pair), "table": measurement.table, "unit": measurement.unit,
+        # The profile id seeds the made-up traces and the choice of profiles. The run id changes
+        # with the data's folder, so it stays in the inventory below and out of this record.
+        named = plain(pair)
+        named["cell"].pop("source_run")
+        metadata = {**named, "table": measurement.table, "unit": measurement.unit,
                     "sample_assignment": samples[pair.cell.movie].as_dict()}
         profile = {"hours": hours.tolist(), "missing": missing.tolist(),
                    "origin_hours": float(hours[0]) if len(hours) else 0., "metadata": metadata}

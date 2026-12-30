@@ -61,7 +61,8 @@ def comparisons(units,definitions,settings,inference):
             relevant=group.loc[group.condition.isin([reference,target])]
             complete=relevant.loc[relevant.value.notna()]
             usable=complete.loc[complete.formal_eligible] if formal else complete.loc[complete.sample_confirmed]
-            a,b=[usable.loc[usable.condition.eq(name)] for name in [reference,target]]
+            # Seeded tests shuffle samples in this order, so it follows their names, not the folder-dependent unit ids.
+            a,b=[usable.loc[usable.condition.eq(name)].sort_values(['sample','unit_id']) for name in [reference,target]]
             if usable.unit_id.duplicated().any() or set(a.unit_id)&set(b.unit_id):raise ValueError('A biological sample enters an independent contrast more than once')
             chosen=settings['evidence'] if formal else {'method':'none'}
             result=native.compare(a.value.tolist(),b.value.tolist(),chosen)

@@ -12,6 +12,7 @@ import os
 import numpy as np
 from scipy import ndimage as ndi
 from . import workbench
+from ._frame_reader import FileStack, open_stack
 from .measure.pieces import in_threads
 
 METHOD_VERSION='2026-10-15-shared-recording-optical-rhythm'
@@ -76,12 +77,16 @@ def _pattern_fields(sheet,shape,at,full,patterns):
     return fields
 
 
+def _channels(raw):
+    return raw.shape[1] if raw.ndim==4 else 1
+
+
 def _measure_cell(raw,labels,cell,box,patterns,blurs,order,annulus):
     """Area, optical responses and light of one identity in every frame."""
     lo=np.maximum(0,box[0]-20);hi=np.minimum(labels.shape[1:],box[1]+21);full=hi-lo
     cropped=labels[:,lo[0]:hi[0],lo[1]:hi[1]];mask=cropped==cell;area=mask.sum((1,2)).astype(float)
     response=np.full((len(order),len(raw)),np.nan)
-    measured=np.full((raw.shape[1],len(raw)),np.nan);summed=np.full_like(measured,np.nan);background=np.full_like(measured,np.nan)
+    measured=np.full((_channels(raw),len(raw)),np.nan);summed=np.full_like(measured,np.nan);background=np.full_like(measured,np.nan)
     present=np.flatnonzero(area);rows=mask.any(2)[present];columns=mask.any(1)[present]
     first=np.stack([rows.argmax(1),columns.argmax(1)],1)
     last=np.stack([full[0]-rows[:,::-1].argmax(1),full[1]-columns[:,::-1].argmax(1)],1)
@@ -110,8 +115,10 @@ def _measure_cell(raw,labels,cell,box,patterns,blurs,order,annulus):
                 if which==b:
                     field=blurred[:,p]
                     light[j]=field[lit_at.image,lit_at.y-read.start,lit_at.x];near[j]=field[near_at.image,near_at.y-read.start,near_at.x]
+        around=raw[frames,lo[0]:hi[0],lo[1]:hi[1]] if raw.ndim==3 else None
         def recorded(listed):
             y,x=corner[listed.image].T
+            if around is not None:return around[listed.image,listed.y+y,listed.x+x][None]
             return raw[frames[listed.image],:,listed.y+y+lo[0],listed.x+x+lo[1]].T
         some_ring=near_at.counts>0;kept=frames[some_ring];covered=area[kept]
         response[:,kept]=(lit_at.sums(light)-area[frames]*near_at.medians(near))[:,some_ring]
@@ -160,11 +167,10 @@ def prepare_recording(raw,detected_outlines,*,patterns=PATTERNS,blur_grid_pixels
     Returns numeric responses and measurements only, not a new tracked movie.
     Candidate order matches the accepted prototype (uniform, 2.5 px first).
     """
-    raw=np.asarray(raw);labels=np.asarray(detected_outlines)
-    if raw.ndim==3:raw=raw[:,None]
-    if raw.ndim!=4 or labels.shape!=(raw.shape[0],*raw.shape[2:]):raise ValueError('Expected single-plane TCYX pixels and matched TYX detected outlines')
-    if labels.dtype.kind not in 'biu' or np.any(labels<0):raise ValueError('Detected outlines must contain nonnegative integer cell identities')
-    if raw.dtype.kind not in 'biuf' or (raw.dtype.kind=='f' and np.isinf(raw).any()):raise ValueError('Recorded pixels must be real numeric values without infinities')
+    raw,labels=(one if isinstance(one,FileStack) else np.asarray(one) for one in (raw,detected_outlines))
+    if raw.ndim not in (3,4) or labels.shape!=(raw.shape[0],*raw.shape[-2:]):raise ValueError('Expected single-plane TCYX pixels and matched TYX detected outlines')
+    if labels.dtype.kind not in 'biu' or any(np.any(frame<0) for frame in labels):raise ValueError('Detected outlines must contain nonnegative integer cell identities')
+    if raw.dtype.kind not in 'biuf' or (raw.dtype.kind=='f' and any(np.isinf(frame).any() for frame in raw)):raise ValueError('Recorded pixels must be real numeric values without infinities')
     patterns=tuple(patterns);blurs=tuple(float(v) for v in blur_grid_pixels)
     if not patterns or len(set(patterns))!=len(patterns) or set(patterns)-set(PATTERNS):raise ValueError('Choose unique supported spatial patterns')
     if not blurs or len(set(blurs))!=len(blurs) or any(not np.isfinite(v) or v<=0 for v in blurs):raise ValueError('Choose unique positive Gaussian blur standard deviations')
@@ -178,7 +184,7 @@ def prepare_recording(raw,detected_outlines,*,patterns=PATTERNS,blur_grid_pixels
     def measured_cell(cell):return _measure_cell(raw,labels,cell,boxes[cell],patterns,blurs,order,annulus_pixels)
     entries=[];responses=[];areas=[];values=[];totals=[];backgrounds=[]
     for cell,(area,response,measured,summed,background) in zip(boxes,in_threads(measured_cell,boxes,min(16,os.cpu_count() or 1))):
-        for ch in range(raw.shape[1]):
+        for ch in range(_channels(raw)):
             entries.append(dict(cell=cell,channel=ch,label=f'cell{cell}_ch{ch+1}'))
             values.append(measured[ch]);responses.append(response);areas.append(area)
             totals.append(summed[ch]);backgrounds.append(background[ch])
@@ -188,12 +194,24 @@ def prepare_recording(raw,detected_outlines,*,patterns=PATTERNS,blur_grid_pixels
                 annulus_pixels=list(annulus_pixels))
 
 
+def _on_disk(path):
+    """The stack left on disk, or loaded where its bytes there differ from the array's own."""
+    stack=open_stack(path)
+    if isinstance(stack,FileStack) and stack.dtype!=stack._stored:
+        import tifffile
+        return tifffile.imread(path)
+    return stack
+
+
 def _read_pixels(source):
     if isinstance(source,(str,Path)):
         import tifffile
         with tifffile.TiffFile(source) as t:
             series=t.series[0];axes=series.axes;shape=series.shape
             if 'Z' in axes and shape[axes.index('Z')]>1:raise ValueError('Simulation rhythm testing requires a single image plane, not a projection')
+            if axes in {'TYX','QYX'}:
+                left=_on_disk(source)
+                if isinstance(left,FileStack):return left
             raw=series.asarray()
             if 'Z' in axes:raw=np.squeeze(raw,axis=axes.index('Z'));axes=axes.replace('Z','')
             if axes=='CYX':raw=raw[None]
@@ -204,8 +222,9 @@ def _read_pixels(source):
 
 
 def _fingerprint(array):
-    array=np.ascontiguousarray(array)
-    digest=hashlib.sha256();digest.update(str(array.shape).encode());digest.update(array.dtype.str.encode());digest.update(memoryview(array).cast('B'))
+    parts=array if isinstance(array,FileStack) else (np.ascontiguousarray(array),)
+    digest=hashlib.sha256();digest.update(str(np.shape(parts[0]) if parts is not array else array.shape).encode());digest.update(array.dtype.str.encode())
+    for part in parts:digest.update(memoryview(part).cast('B'))
     return digest.hexdigest()
 
 
@@ -227,8 +246,7 @@ def test_simulation_rhythm(source,*,outlines,times_h=None,interval_hours=None,
     if not isinstance(control,Mapping):raise ValueError('control must be a measured instrumental-control mapping')
     raw=_read_pixels(source)
     if isinstance(outlines,(str,Path)):
-        import tifffile
-        labels=tifffile.imread(outlines)
+        labels=_on_disk(outlines)
     else:labels=np.asarray(outlines)
     if times_h is not None and interval_hours is not None:raise ValueError('Provide times_h or interval_hours, not both')
     if times_h is None and interval_hours is None and isinstance(source,(str,Path)):

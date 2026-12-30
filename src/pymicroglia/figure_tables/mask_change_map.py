@@ -1,6 +1,7 @@
 """Select and prepare one existing identity's consecutive-frame mask change."""
 import numpy as np
 import pandas as pd
+from .._frame_reader import every_nth
 from ..measure.mask_changes import compare
 from .cell_inputs import load
 from ..measure.mask_geometry import observation
@@ -13,13 +14,13 @@ def prepare(source, options):
     inputs = load(source)
     identity = int(options["identity"])
     labels, raw = inputs["labels"], inputs["raw"]
-    if not np.any(labels == identity):
+    held = np.array([bool((frame == identity).any()) for frame in labels])
+    if not held.any():
         raise ValueError("identity is absent from saved labels")
     native = options["source_frame_index"]
     if native is None:
-        paired = [index for index in range(1, len(labels))
-                  if np.any(labels[index] == identity) and np.any(labels[index - 1] == identity)]
-        index = paired[0] if paired else int(np.flatnonzero(np.any(labels == identity, axis=(1, 2)))[0])
+        paired = np.flatnonzero(held[1:] & held[:-1]) + 1
+        index = int(paired[0] if len(paired) else np.flatnonzero(held)[0])
         native = index + inputs["offset"]
     if isinstance(native, bool) or int(native) != native or not 0 <= native < len(raw):
         raise ValueError("source_frame_index must name an existing native frame")
@@ -64,7 +65,7 @@ def prepare(source, options):
     ])
     plotted = pd.concat([part for part in (background, points, outlines) if not part.empty],
                         ignore_index=True)
-    low, high = np.nanpercentile(raw.reshape(-1)[::max(1, raw.size // 1_000_000)], [1, 99.5])
+    low, high = np.nanpercentile(every_nth(raw, max(1, raw.size // 1_000_000)), [1, 99.5])
     return PreparedViews({"map": {"table": plotted, "pixels": points, "image": raw[native],
             "range": [float(low), float(high) if high > low else float(low + 1)],
             "contours": contours, "bounds": bounds, "summary": summary}},

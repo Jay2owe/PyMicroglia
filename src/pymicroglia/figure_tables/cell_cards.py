@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 from skimage.segmentation import find_boundaries
+from .._frame_reader import every_nth
 from ..measure.cell_signal import analyse as signal
 from ..measure.signal import centered_frame_mean
 from ..measure.mask_io import paired, clock, source_hours
@@ -43,7 +44,7 @@ def analyse(raw, labels, *, identities=None, source_frame_offset=0, frame_interv
             seen[identity][frame + low + offset] = item
     cells = {identity: {"table": values.loc[values.identity.eq(identity)].copy(),
                         "observations": items, "crop_size_px": crop_size(items)} for identity, items in seen.items()}
-    sampled = raw.reshape(-1)[::max(1, raw.size // 1_000_000)]
+    sampled = every_nth(raw, max(1, raw.size // 1_000_000))
     sampled = sampled[np.isfinite(sampled)]
     if not len(sampled):
         raise ValueError("raw recording has no finite display pixels")

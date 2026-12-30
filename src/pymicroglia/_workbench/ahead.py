@@ -25,6 +25,7 @@ WORTH_STARTING = 4.0
 WORTH_SHARING = 0.3
 _finished: dict = {}
 _functions: dict = {}
+_finished_one: set = set()
 
 
 def _plain(value):
@@ -88,17 +89,28 @@ def answers(requests):
     if _alone():
         return [_answer(request) for request in requests]
 
+    # The first fit of all may also load its libraries, which no helper could have saved.
+    loading = 0.0 if _finished_one else None
+
     def one_here():
-        nonlocal quickest
+        nonlocal quickest, loading
         index, request = waiting.popleft()
         started = time.perf_counter()
         results[index] = _answer(request)
         taken = time.perf_counter() - started
         quickest = min(quickest, taken)
         _page_workers.spend(taken)
+        if loading is None:
+            loading = taken
+        elif loading:
+            _page_workers.spend(min(0.0, taken - loading))
+            loading = 0.0
 
     while waiting:
         one_here()
+        if loading:
+            continue
+        _finished_one.add(True)
         needed = WORTH_SHARING if _page_workers.started() else max(WORTH_SHARING, WORTH_STARTING - _page_workers.spend(0))
         if len(waiting) > 1 and quickest * len(waiting) > needed:
             break

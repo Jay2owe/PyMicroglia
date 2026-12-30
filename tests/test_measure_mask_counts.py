@@ -12,8 +12,10 @@ def context(labels, **kwargs):
                               [1, 60000, 77], **kwargs)
 
 
+@pytest.mark.parametrize('together', [1, 7, 1_000_000])
 @pytest.mark.parametrize('max_gap', [1, 2, 3])
-def test_turnover_matches_set_arithmetic_with_missing_frames(max_gap):
+def test_turnover_matches_set_arithmetic_with_missing_frames(max_gap, together, monkeypatch):
+    monkeypatch.setattr(surveillance, 'PIXELS_TOGETHER', together)
     labels = np.zeros((5, 3, 5), dtype=np.uint16)
     labels[0, 0, :3] = 1
     labels[1, 0, 1:4] = 1

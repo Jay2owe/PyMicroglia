@@ -123,7 +123,7 @@ def test_a_missing_auto_organotypic_fails_by_name(monkeypatch):
 def test_the_module_still_imports_without_the_outline(monkeypatch):
     """Pending means "this stage has not landed", not "you did not pip install".
 
-    ``registry._load_modules`` turns an unimportable science module into a
+    ``registry.MODULES`` turns an unimportable science module into a
     pending action, and the fix hint it prints tells you to regenerate the
     catalogue. That would be the wrong instruction here, so the module imports
     either way and only the call fails.

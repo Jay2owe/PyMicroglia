@@ -33,6 +33,7 @@ def region_shapes(pieces: Pieces) -> dict[str, np.ndarray]:
         out["perimeter"][sheet.chosen] = _perimeter(sheet, image)
         out["euler_number"][sheet.chosen] = _euler(sheet, image)
         out["n_components"][sheet.chosen] = _parts(sheet, image)
+        sheet.clear()
 
     in_threads(outline, pieces.sheets(1))
     height = pieces.y1 - pieces.y0

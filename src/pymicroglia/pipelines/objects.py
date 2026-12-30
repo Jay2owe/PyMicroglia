@@ -31,6 +31,7 @@ from .. import controls as _controls
 from .. import segmentation as _segmentation
 from .. import tracing as _tracing
 from ..review import Review
+from .._frame_reader import mean_frame, mean_of_pixels
 from . import StackView
 from .registered import Prepared
 
@@ -63,11 +64,10 @@ def measure(prepared: Prepared, review: Review, settings: Mapping[str, Any]
 
     stack = np.asarray(prepared.dluc)
     frames, height, width = stack.shape
-    flat = stack.reshape(frames, -1)
     view = prepared.view()
 
     chosen, table, notes = _segmentation.pick_tissue_mask(
-        view, prepared.channels, stack.mean(0),
+        view, prepared.channels, mean_frame(stack),
         tissue_pct=settings["tissue_pct"], smooth=settings["tissue_smooth"],
         dilate=settings["off_dilate"])
     outside = chosen["_mask"]
@@ -83,9 +83,9 @@ def measure(prepared: Prepared, review: Review, settings: Mapping[str, Any]
                     remedy="channels='dluc=<n>,bf=<n>,struct=<n>'")
 
     inside = np.flatnonzero(outside.ravel())
-    background = flat[:, inside].mean(1).astype(np.float32)
+    background = mean_of_pixels(stack, inside).astype(np.float32)
     profile = ndimage.gaussian_filter(
-        (stack - background[:, None, None]).mean(0), settings["prof_smooth"])
+        mean_frame(stack, less=background), settings["prof_smooth"])
     sigma = _segmentation.background_sigma(profile, outside)
 
     labels, cells, _ = _segmentation.segment_cells(
@@ -157,7 +157,7 @@ def measure(prepared: Prepared, review: Review, settings: Mapping[str, Any]
     for row in kept:
         final[row["_mask"]] = row["label"]
 
-    traces, rings = _traces(stack, flat, kept, tissue, background,
+    traces, rings = _traces(stack, kept, tissue, background,
                             prepared.times_h, settings)
     singular = traces.get("singular") or []
     if singular:
@@ -226,7 +226,7 @@ def _admissibility(review: Review, kept, dropped, alpha: float) -> None:
                              "replace it with a hand-drawn ROI?")
 
 
-def _traces(stack, flat, kept, tissue, background, times_h,
+def _traces(stack, kept, tissue, background, times_h,
             settings: Mapping[str, Any]):
     """One trace per kept object, plus the whole field, plus every detrend."""
     import numpy as np
@@ -262,7 +262,7 @@ def _traces(stack, flat, kept, tissue, background, times_h,
         raw.append(one)
         processed.append(local)
 
-    field_raw = flat[:, np.flatnonzero(tissue.ravel())].mean(1).astype(float)
+    field_raw = mean_of_pixels(stack, np.flatnonzero(tissue.ravel())).astype(float)
     raw.append(field_raw)
     processed.append(field_raw - np.asarray(background, float))
     names.append("WHOLE FIELD")

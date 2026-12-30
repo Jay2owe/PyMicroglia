@@ -65,3 +65,27 @@ def test_order_test_matches_first_arrivals():
     one = curves[curves.unit == "a"]
     assert one.permutation_median.tolist() == np.median(population, axis=0).tolist()
     assert one.permutation_hi.tolist() == np.quantile(population, .975, axis=0).tolist()
+
+
+@pytest.mark.parametrize("cells", (1, 4, 5))
+def test_shuffled_population_curves(cells, monkeypatch):
+    rng = np.random.default_rng(cells)
+    stacks = {name: rng.random((23, 9, 40)) < .04 * (name + 1) for name in range(cells)}
+    stacks[0][:3] = False
+    monkeypatch.setattr(territory, "SHUFFLES_TOGETHER", 7)
+    curves = territory.coverage_order_permutation_test(stacks, shuffles=100, random_state=4)[1]
+    generator, nulls = np.random.default_rng(4), []
+    for mask in stacks.values():
+        active = np.flatnonzero(mask.any(axis=(1, 2)))
+        orders = np.argsort(generator.random((100, active.size)), axis=1)
+        null = np.zeros((100, 23))
+        for row, order in zip(null, orders):
+            shuffled = np.zeros_like(mask)
+            shuffled[active] = mask[active[order]]
+            row[:] = np.logical_or.accumulate(shuffled).sum(axis=(1, 2)) / mask.any(axis=0).sum()
+        nulls.append(null)
+    population = np.median(np.stack(nulls), axis=0)
+    first = curves[curves.unit == 0]
+    assert np.array_equal(first.permutation_median, np.median(population, axis=0))
+    assert np.array_equal(first.permutation_lo, np.quantile(population, .025, axis=0))
+    assert np.array_equal(first.permutation_hi, np.quantile(population, .975, axis=0))

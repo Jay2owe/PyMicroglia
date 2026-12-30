@@ -2,7 +2,7 @@
 from __future__ import annotations
 import numpy as np
 import pandas as pd
-import tifffile
+from .._frame_reader import open_stack
 from skimage.segmentation import find_boundaries
 from ..visualisation.labels import semantic_label
 from .prepared import PreparedViews
@@ -129,7 +129,7 @@ def prepare(source,options):
     tiles=[];display_rows=[];crop_table=pd.DataFrame();low=high=np.nan
     raw_path=source.input_path('raw');label_path=source.input_path('labels')
     if raw_path and label_path and not picked.empty:
-        labels=tifffile.imread(label_path);raw_full=tifffile.imread(raw_path)
+        labels=open_stack(label_path);raw_full=open_stack(raw_path)
         offsets=(data.source_imagej_frame-data.imagej_frame).dropna().astype(int).unique()
         if len(offsets)!=1:raise ValueError('raw-to-label frame offset is not constant')
         raw=raw_full[int(offsets[0]):int(offsets[0])+labels.shape[0]]

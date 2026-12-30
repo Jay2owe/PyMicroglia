@@ -360,7 +360,8 @@ def save(figure, path, *, table: Mapping[str, Sequence[Any]],
          encryption_password_env: str | None = None,
          recipient_file: str | None = None,
          broker_policy_path: str | None = None,
-         proof_policy: Mapping[str, Any] | None = None) -> dict[str, Any]:
+         proof_policy: Mapping[str, Any] | None = None,
+         empty_table: bool = False) -> dict[str, Any]:
     """Write a figure, the exact table behind it, and where that table came from.
 
     The only ReproFig render path in PyMicroglia. Everything a figure needs to be
@@ -374,6 +375,9 @@ def save(figure, path, *, table: Mapping[str, Sequence[Any]],
     * ``<stem>_bundle/`` — the same thing in the ``plot-that`` layout, so a
       figure a registered action produced is already an audited bundle.
 
+    ``empty_table`` takes a caller's ``table`` that it no longer needs, and
+    empties it as soon as its text is made, to free the memory for drawing.
+
     ``table`` is not a convenience. A figure whose plotted values exist only
     inside the PNG cannot be checked, re-drawn at another size, or compared
     with the run that produced it.
@@ -385,7 +389,6 @@ def save(figure, path, *, table: Mapping[str, Sequence[Any]],
         build_record,
         derive_profile,
         save_figure,
-        table_from_data,
         validate_artifact,
     )
     from ... import __version__
@@ -416,11 +419,17 @@ def save(figure, path, *, table: Mapping[str, Sequence[Any]],
     table_target = Path(f"{stem}.csv").resolve()
     if any(row.get("exists") and Path(row["path"]).resolve() == table_target for row in described):
         raise ValueError("Figure table would overwrite a source; choose a different output directory or name")
-    exact_table = table_from_data(
-        bundles.table_bytes(table),
+    table_rows = max(map(len, table.values()), default=0)
+    table_text = bundles.table_bytes(table)
+    if empty_table and not bundle:
+        table.clear()
+    exact_table = bundles.recorded_table(
+        table_text,
+        table_rows,
         name="plotted_data",
         purpose="plot_and_statistics",
     )
+    del table_text
     source_records = [
         SourceReference(
             role=str(item.get("role", "source")),

@@ -15,6 +15,7 @@ def cell_card_video(run, *, stem=None, identities=(), fps=4., frame_width_px=128
     from ..figure_tables.saved import Tables
     from ..figure_tables.cell_inputs import load
     from ..figure_tables.cell_cards import analyse
+    from ..measure.pieces import identities_in
     from ..visualisation.cell_cards import render_frames
     from ..visualisation.panels.cell_cards import reporter_lut, cards
     from auto_organotypic.render import luts
@@ -27,7 +28,7 @@ def cell_card_video(run, *, stem=None, identities=(), fps=4., frame_width_px=128
         raise ValueError("reporter must be gray, cd68 or bioluminescence")
     source = Tables(run, stem)
     inputs = load(source)
-    chosen = tuple(map(int, identities)) or tuple(int(value) for value in np.unique(inputs["labels"]) if value)[:3]
+    chosen = tuple(map(int, identities)) or tuple(identities_in(inputs["labels"]))[:3]
     if len(chosen) > 6:
         raise ValueError("choose at most six cells per readable card movie")
     analysis = analyse(inputs["raw"], inputs["labels"], identities=chosen,

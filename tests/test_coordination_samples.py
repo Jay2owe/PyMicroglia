@@ -121,8 +121,8 @@ def test_compatibility_strata_keep_adjustment_cadence_models_and_measurements_se
 
 def test_unconfirmed_insufficient_and_empty_populations_do_not_invent_replication(tmp_path):
     resolved, _ = fixture(tmp_path)
-    unit = {'question_id': 'q', 'unit_id': 'one', 'sample_confirmed': False, 'condition': 'control', 'value': 0.2, 'formal_eligible': False, 'status': 'available', 'reason': 'Unconfirmed recording', 'inference_exclusions': ['Unconfirmed biological sample']}
-    units = pd.DataFrame([unit, {**unit, 'unit_id': 'two', 'condition': 'treated', 'value': 0.8}])
+    unit = {'question_id': 'q', 'unit_id': 'one', 'sample': 'first', 'sample_confirmed': False, 'condition': 'control', 'value': 0.2, 'formal_eligible': False, 'status': 'available', 'reason': 'Unconfirmed recording', 'inference_exclusions': ['Unconfirmed biological sample']}
+    units = pd.DataFrame([unit, {**unit, 'unit_id': 'two', 'sample': 'second', 'condition': 'treated', 'value': 0.8}])
     definitions = pd.DataFrame([{'question_id': 'q', 'question': 'simultaneous', 'value_kind': 'saved_association', 'is_hypothesis': True}])
     comparisons, families, _ = samples.comparisons(units, definitions, samples.policy(resolved.request), resolved.request.inference)
     result = comparisons.iloc[0]
